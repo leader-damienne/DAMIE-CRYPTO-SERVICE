@@ -37,6 +37,15 @@ const USER_NOT_FOUND_FR =
   "puis : supabase functions deploy pi-a2u --no-verify-jwt. " +
   "Ensuite rouvrez DCS via PiApps → Allow une fois → réessayez.";
 
+const FEATURE_UNAVAILABLE_FR =
+  "Pi : « This feature is not available » = paiements App→User (A2U) pas activés sur l’app Testnet. " +
+  "Dans Pi Browser → Develop (pi://develop.pinet.com) → votre app Testnet / PiApps : " +
+  "1) Créer / vérifier l’App Wallet Testnet (seed S…) " +
+  "2) Activer les paiements / App-to-User si proposé " +
+  "3) Copier Server API Key → secret PI_A2U_API_KEY + seed → PI_APP_WALLET_SEED " +
+  "4) supabase functions deploy pi-a2u --no-verify-jwt " +
+  "Puis rouvrir DCS via PiApps → Allow → Retirer.";
+
 const HORIZON_TESTNET = "https://api.testnet.minepi.com";
 const HORIZON_MAINNET = "https://api.mainnet.minepi.com";
 
@@ -966,23 +975,30 @@ Deno.serve(async (req) => {
       400
     );
   } catch (err) {
-    let message = err instanceof Error ? err.message : String(err);
+    const raw = err instanceof Error ? err.message : String(err);
+    let message = raw;
     const detail =
       err && typeof err === "object" && "payload" in err
         ? (err as { payload?: Record<string, unknown> }).payload
         : undefined;
-    if (/user_not_found|was not found/i.test(message)) {
+    let code: string | null = null;
+    if (/user_not_found|was not found/i.test(raw)) {
       message = USER_NOT_FOUND_FR;
-    }
-    if (/pi_uid_testnet|column/i.test(message)) {
+      code = "pi_uid_not_found";
+    } else if (/feature is not available|feature_not_available/i.test(raw)) {
+      message = FEATURE_UNAVAILABLE_FR;
+      code = "pi_a2u_feature_unavailable";
+    } else if (/pi_uid_testnet|column/i.test(raw)) {
       message =
         "Schéma incomplet : exécutez supabase/pi-uid-testnet.sql dans le SQL Editor, redéployez pi-auth + pi-a2u.";
+      code = "schema_incomplete";
     }
     return json(
       {
         ok: false,
         error: message,
         detail: detail || null,
+        code,
         signinTestnetUrl: SIGNIN_TESTNET_URL,
       },
       500
