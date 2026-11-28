@@ -760,6 +760,15 @@
         if (/was not found|user_not_found/i.test(errMsg)) {
           errMsg =
             "Uid Testnet refusé par Pi : PI_A2U_API_KEY (Server API Key sandbox) manquante ou incorrecte. Corrigez le secret Supabase, redéployez pi-a2u, rouvrez DCS via PiApps.";
+        } else if (/feature is not available|not available/i.test(errMsg)) {
+          errMsg =
+            "Pi A2U indisponible sur l’app Testnet.\n\n" +
+            "1) Pi Browser → Develop → app PiApps/Testnet\n" +
+            "2) Créer App Wallet Testnet (noter seed S…)\n" +
+            "3) Activer paiements / App-to-User si proposé\n" +
+            "4) Secrets Supabase : PI_A2U_API_KEY + PI_APP_WALLET_SEED\n" +
+            "5) supabase functions deploy pi-a2u --no-verify-jwt\n" +
+            "6) Rouvrir DCS via PiApps → Allow → Retirer";
         }
         setStatus(errMsg, true);
         alert(errMsg);
