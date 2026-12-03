@@ -204,8 +204,8 @@
       });
     }
 
-    /* Toujours traiter via le backend — ne jamais laisser un paiement orphelin */
-    return callPiBackend("approve", {
+    /* Ne pas bloquer la fenêtre Allow si le serveur ne répond pas. */
+    var work = callPiBackend("approve", {
       paymentId: paymentId,
       amount: amount,
       memo: memo,
@@ -232,6 +232,12 @@
       .catch(function () {
         return clearStuck();
       });
+    return Promise.race([
+      work,
+      new Promise(function (resolve) {
+        setTimeout(resolve, 8000);
+      })
+    ]);
   }
 
   /** Auth Pi — doc Pi : scopes au minimum ["username","payments"]. */

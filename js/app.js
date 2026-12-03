@@ -6034,7 +6034,18 @@
       if (DCS.pi && typeof DCS.pi.init === "function") {
         await DCS.pi.init();
       }
-      const result = await DCS.auth.loginWithPi();
+      const result = await Promise.race([
+        DCS.auth.loginWithPi(),
+        new Promise(function (resolve) {
+          setTimeout(function () {
+            resolve({
+              ok: false,
+              error:
+                "La fenêtre Allow ne s’est pas ouverte. Appuie une seule fois sur Continuer avec Pi, puis sur Allow."
+            });
+          }, 25000);
+        })
+      ]);
       if (!result || !result.ok) {
         showPiLoginError(
           errEl,
@@ -6114,11 +6125,10 @@
         return { ok: true, already: true };
       }
     } catch (eOk) {}
-    if (!window.Pi && !/PiBrowser|PiNetwork|pinetwork/i.test(navigator.userAgent || "")) {
-      return { ok: false, skipped: true };
-    }
-    window.__dcsPiAutoAuthStarted = true;
-    return runPiLoginFlow(errEl, null);
+    /* Allow n’apparaît que sur un appui. Authenticate au chargement bloque
+       le bouton sur « Connexion Pi… » sans jamais ouvrir la fenêtre. */
+    setupPiLoginButton(errEl);
+    return { ok: false, skipped: true, waitTap: true };
   }
 
   /**
