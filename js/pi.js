@@ -162,6 +162,7 @@
       .then(function (Pi) {
         var sandbox = useSandbox();
         return Promise.resolve(Pi.init({ version: "2.0", sandbox: sandbox })).then(function () {
+          global.__dcsPiReady = true;
           return Pi;
         });
       })
@@ -204,8 +205,8 @@
       });
     }
 
-    /* Ne pas bloquer la fenêtre Allow si le serveur ne répond pas. */
-    var work = callPiBackend("approve", {
+    /* Ne pas attendre le serveur : sinon Allow ne s’affiche jamais. */
+    callPiBackend("approve", {
       paymentId: paymentId,
       amount: amount,
       memo: memo,
@@ -232,23 +233,23 @@
       .catch(function () {
         return clearStuck();
       });
-    return Promise.race([
-      work,
-      new Promise(function (resolve) {
-        setTimeout(resolve, 8000);
-      })
-    ]);
+    return Promise.resolve();
   }
 
   /** Auth Pi — doc Pi : scopes au minimum ["username","payments"]. */
   function authenticate(scopes) {
     var sc =
       scopes && scopes.length ? scopes : ["username", "payments"];
-    return initPi().then(function (Pi) {
-      if (!Pi || typeof Pi.authenticate !== "function") {
+    var Pi = global.Pi;
+    /* Appel direct dans le geste du doigt. Un .then() après await empêche Allow. */
+    if (global.__dcsPiReady && Pi && typeof Pi.authenticate === "function") {
+      return Promise.resolve(Pi.authenticate(sc, onIncompletePaymentFound));
+    }
+    return initPi().then(function (readyPi) {
+      if (!readyPi || typeof readyPi.authenticate !== "function") {
         throw new Error("Ouvrez DCS dans le Pi Browser pour vous connecter avec Pi.");
       }
-      return Pi.authenticate(sc, onIncompletePaymentFound);
+      return readyPi.authenticate(sc, onIncompletePaymentFound);
     });
   }
 
@@ -322,14 +323,15 @@
    * Le backend (pi-auth) valide le accessToken avec GET /v2/me
    * Authorization: Bearer <accessToken> — pas de PI_API_KEY pour ce flux.
    */
-  function loginWithPi() {
+  function loginWithPi(authPromise) {
     /* Toujours appeler Pi.authenticate (App Studio Verify doit le détecter — pas de cache) */
     try {
       sessionStorage.removeItem("dcs_pi_auto_auth");
     } catch (e0) {}
     global.__dcsPiAuthResult = null;
     global.__dcsEarlyPiAuthInFlight = null;
-    return authenticate(["username", "payments"])
+    var pending = authPromise || authenticate(["username", "payments"]);
+    return Promise.resolve(pending)
       .then(sessionFromPiAuth)
       .catch(function (err) {
         var msg = (err && err.message) || String(err);

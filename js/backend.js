@@ -2088,14 +2088,14 @@
     login: function (login, password) {
       return DCS.backend.login(login, password);
     },
-    loginWithPi: function () {
+    loginWithPi: function (authPromise) {
       if (!DCS.pi || typeof DCS.pi.loginWithPi !== "function") {
         return Promise.resolve({
           ok: false,
           error: "Module Pi non chargé."
         });
       }
-      return DCS.pi.loginWithPi();
+      return DCS.pi.loginWithPi(authPromise);
     },
     logout: function () {
       return DCS.backend.logout();

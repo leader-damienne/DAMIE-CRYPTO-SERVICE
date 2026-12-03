@@ -6011,7 +6011,7 @@
       .catch(function () {});
   }
 
-  async function runPiLoginFlow(errEl, btn) {
+  async function runPiLoginFlow(errEl, btn, authPromise) {
     if (errEl) {
       errEl.hidden = true;
       errEl.textContent = "";
@@ -6031,19 +6031,16 @@
       target.textContent = "Connexion Pi…";
     }
     try {
-      if (DCS.pi && typeof DCS.pi.init === "function") {
-        await DCS.pi.init();
-      }
       const result = await Promise.race([
-        DCS.auth.loginWithPi(),
+        DCS.auth.loginWithPi(authPromise),
         new Promise(function (resolve) {
           setTimeout(function () {
             resolve({
               ok: false,
               error:
-                "La fenêtre Allow ne s’est pas ouverte. Appuie une seule fois sur Continuer avec Pi, puis sur Allow."
+                "Allow ne s’ouvre pas dans ce navigateur. Ferme cette page. Ouvre l’application Pi Browser (icône Pi), colle le même lien dans SA barre d’adresse, puis appuie sur Continuer avec Pi."
             });
-          }, 25000);
+          }, 20000);
         })
       ]);
       if (!result || !result.ok) {
@@ -6090,7 +6087,15 @@
       btn.dataset.piLoginBound = "1";
       btn.addEventListener("click", function (ev) {
         if (ev && ev.preventDefault) ev.preventDefault();
-        runPiLoginFlow(errEl, btn);
+        var started = null;
+        try {
+          if (window.DCS && DCS.pi && typeof DCS.pi.authenticate === "function") {
+            started = DCS.pi.authenticate(["username", "payments"]);
+          }
+        } catch (eAuth) {
+          started = Promise.reject(eAuth);
+        }
+        runPiLoginFlow(errEl, btn, started);
       });
     });
   }
