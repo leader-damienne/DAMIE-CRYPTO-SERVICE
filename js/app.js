@@ -726,14 +726,41 @@
             " Test-Pi vers votre wallet Pi ?\n\n" +
             "• Débite votre solde DCS\n" +
             "• Envoi vers votre wallet Pi (Testnet)\n" +
-            "• Prérequis : Allow Pi (Testnet) + solde PI"
+            "• Compte déjà autorisé : pas de nouvel Allow"
         )
       ) {
         return;
       }
+      var authPromise = null;
+      try {
+        if (DCS.pi && typeof DCS.pi.authenticate === "function") {
+          authPromise = DCS.pi.authenticate(["username", "payments"]);
+        }
+      } catch (eAuth) {
+        authPromise = Promise.reject(eAuth);
+      }
       const prevLabel = btn.textContent;
       btn.disabled = true;
       btn.textContent = "Retrait en cours…";
+      setStatus("Compte déjà autorisé. Mise à jour de l’identifiant Pi…");
+      try {
+        if (authPromise && DCS.pi.sessionFromPiAuth) {
+          const refreshed = await authPromise.then(function (auth) {
+            return DCS.pi.sessionFromPiAuth(auth);
+          });
+          if (!refreshed || !refreshed.ok) {
+            btn.disabled = false;
+            btn.textContent = prevLabel || "Retirer vers mon wallet Pi";
+            setStatus((refreshed && refreshed.error) || "Identifiant Pi non mis à jour.", true);
+            return;
+          }
+        }
+      } catch (eRefresh) {
+        btn.disabled = false;
+        btn.textContent = prevLabel || "Retirer vers mon wallet Pi";
+        setStatus((eRefresh && eRefresh.message) || "Identifiant Pi non mis à jour.", true);
+        return;
+      }
       setStatus("Retrait Testnet en cours…");
       let res;
       try {
@@ -759,7 +786,7 @@
         let errMsg = (res && res.error) || "Échec du retrait Pi.";
         if (/was not found|user_not_found/i.test(errMsg)) {
           errMsg =
-            "Uid Testnet refusé par Pi : PI_A2U_API_KEY (Server API Key sandbox) manquante ou incorrecte. Corrigez le secret Supabase, redéployez pi-a2u, rouvrez DCS via PiApps.";
+            "Pi ne connaît pas cet identifiant pour l’app Testnet. Le compte est déjà autorisé : réessayez Retirer, la mise à jour se fait sans nouvel Allow.";
         } else if (/feature is not available|not available/i.test(errMsg)) {
           errMsg =
             "Pi A2U indisponible sur l’app Testnet.\n\n" +
