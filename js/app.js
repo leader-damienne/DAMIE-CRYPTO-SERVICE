@@ -5945,9 +5945,6 @@
       errEl.style.color = "#f6465d";
       errEl.textContent = text;
     }
-    try {
-      alert(text);
-    } catch (e) {}
   }
 
   /**
@@ -6038,7 +6035,7 @@
             resolve({
               ok: false,
               error:
-                "Allow ne s’ouvre pas dans ce navigateur. Ferme cette page. Ouvre l’application Pi Browser (icône Pi), colle le même lien dans SA barre d’adresse, puis appuie sur Continuer avec Pi."
+                "Pi n’a pas ouvert Allow. Ouvre https://damiecryptoservi2345.pinet.com dans le Pi Browser."
             });
           }, 20000);
         })
@@ -6087,6 +6084,17 @@
       btn.dataset.piLoginBound = "1";
       btn.addEventListener("click", function (ev) {
         if (ev && ev.preventDefault) ev.preventDefault();
+        var host = location.hostname || "";
+        if (
+          window.parent === window &&
+          (/netlify\.app$/i.test(host) || host === "appdcs.com")
+        ) {
+          showPiLoginError(
+            errEl,
+            "Allow ne s’ouvre pas sur ce lien Netlify. Dans le Pi Browser, ouvre https://damiecryptoservi2345.pinet.com"
+          );
+          return;
+        }
         var started = null;
         try {
           if (window.DCS && DCS.pi && typeof DCS.pi.authenticate === "function") {
