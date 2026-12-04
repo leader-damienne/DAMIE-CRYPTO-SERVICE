@@ -168,7 +168,7 @@ function userNotFoundMessage(verdict: string, triedUid: string) {
       "Preuve code : l’uid du Allow (" +
       short +
       ") est connu de l’app Production/Mainnet, pas de l’A2U Testnet. " +
-      "Pi.init était probablement en Mainnet. Rechargez DCS via PiApps, Attendez le mode Testnet, Allow à nouveau, puis Retirer."
+      "Ouvrez l’app Testnet dans Develop (bandeau jaune/noir), pas PiApps Mainnet → Allow → Retirer."
     );
   }
   if (verdict === "unknown_both") {
@@ -176,14 +176,14 @@ function userNotFoundMessage(verdict: string, triedUid: string) {
       "L’uid du Allow (" +
       short +
       ") est inconnu de l’app Testnet et de l’app Mainnet (clé serveur). " +
-      "Allow et A2U ne pointent pas vers la même app PiDevelop."
+      "Allow et A2U ne pointent pas vers la même app Develop."
     );
   }
   return (
     USER_NOT_FOUND_FR +
     " Uid tenté : " +
     short +
-    ". Rechargez via PiApps (Testnet) → Allow → Retirer."
+    ". App Testnet (bandeau jaune/noir) → Allow → Retirer."
   );
 }
 
