@@ -608,9 +608,22 @@
               error: (data && data.error) || "Retrait refusé (" + res.status + ")",
               code: data && data.code,
               triedUid: data && data.triedUid,
+              paymentId: data && data.paymentId,
+              txid: data && data.txid,
               signinTestnetUrl: data && data.signinTestnetUrl,
               network: data && data.network,
               countsTowardFiveWallets: !!(data && data.countsTowardFiveWallets)
+            };
+          }
+          /* Succès uniquement avec txid on-chain réel (create+submit+complete côté Edge). */
+          if (!data.txid) {
+            return {
+              ok: false,
+              error:
+                "Retrait incomplet : pas de txid blockchain. Le solde DCS n’a pas dû être débité — réessayez.",
+              code: "missing_txid",
+              paymentId: data.paymentId || null,
+              network: "testnet"
             };
           }
           return {
@@ -618,7 +631,8 @@
             amount: data.amount,
             paymentId: data.paymentId,
             txid: data.txid,
-            network: "testnet",
+            network: data.network || data.withdrawNetwork || "testnet",
+            recipientUid: data.recipientUid || null,
             countsTowardFiveWallets: !!data.countsTowardFiveWallets,
             note: data.note || ""
           };

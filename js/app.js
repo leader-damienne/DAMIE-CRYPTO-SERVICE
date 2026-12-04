@@ -840,11 +840,24 @@
         alert(errMsg);
         return;
       }
+      if (!res.txid) {
+        setStatus("Retrait sans txid — non confirmé on-chain.", true);
+        alert("Retrait non confirmé (pas de txid). Réessayez Retirer.");
+        return;
+      }
+      var netLabel = String(res.network || "testnet");
+      var txShort = String(res.txid).slice(0, 10) + "…";
+      var dustHint =
+        Number(res.amount) < 0.01
+          ? "\n⚠ 0,0000001 PI est minuscule (1 stroop) : peu visible. Réessayez avec 0,01 PI pour voir le crédit."
+          : "";
       setStatus(
-        "Retrait confirmé : −" +
+        "Retrait on-chain OK : −" +
           res.amount +
-          " PI" +
-          (res.network ? " · " + res.network : "")
+          " PI · " +
+          netLabel +
+          " · tx " +
+          txShort
       );
       if (DCS.backend) {
         await Promise.all([
@@ -856,12 +869,23 @@
       if (typeof renderWallet === "function") renderWallet();
       if (typeof renderHistory === "function") renderHistory();
       if (typeof renderNotifications === "function") renderNotifications();
-      showToast("Retrait Pi envoyé", "−" + res.amount + " PI vers votre wallet Pi");
+      showToast(
+        "Retrait Testnet envoyé",
+        "−" + res.amount + " PI · tx " + txShort
+      );
       alert(
-        "Retrait réussi : −" +
+        "Retrait confirmé on-chain (Testnet / Test-Pi).\n" +
+          "−" +
           res.amount +
-          " PI vers votre wallet Pi.\n" +
-          (res.note || "")
+          " PI\n" +
+          "txid : " +
+          res.txid +
+          "\n" +
+          "Réseau : " +
+          netLabel +
+          "\n\n" +
+          "Ouvrez le wallet Pi en mode TESTNET (Test-Pi), pas Mainnet — les PI Testnet n’apparaissent pas sur Mainnet." +
+          dustHint
       );
     }
 
