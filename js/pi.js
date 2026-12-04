@@ -236,10 +236,14 @@
     return Promise.resolve();
   }
 
-  /** Auth Pi — doc Pi : scopes au minimum ["username","payments"]. */
+  /**
+   * Auth Pi — A2U exige aussi wallet_address (sinon POST /payments → missing_scope).
+   * Doc publique : username + payments ; A2U réel : + wallet_address.
+   */
+  var PI_AUTH_SCOPES = ["username", "payments", "wallet_address"];
+
   function authenticate(scopes) {
-    var sc =
-      scopes && scopes.length ? scopes : ["username", "payments"];
+    var sc = scopes && scopes.length ? scopes : PI_AUTH_SCOPES.slice();
     var Pi = global.Pi;
     /* Appel direct dans le geste du doigt. Un .then() après await empêche Allow. */
     if (global.__dcsPiReady && Pi && typeof Pi.authenticate === "function") {
@@ -330,7 +334,7 @@
     } catch (e0) {}
     global.__dcsPiAuthResult = null;
     global.__dcsEarlyPiAuthInFlight = null;
-    var pending = authPromise || authenticate(["username", "payments"]);
+    var pending = authPromise || authenticate(PI_AUTH_SCOPES.slice());
     return Promise.resolve(pending)
       .then(sessionFromPiAuth)
       .catch(function (err) {
@@ -394,7 +398,7 @@
     /* init sandbox (config PiApps) puis auth payments — pas de query URL */
     return initPi()
       .then(function () {
-        return authenticate(["username", "payments"]);
+        return authenticate(PI_AUTH_SCOPES.slice());
       })
       .then(function (auth) {
         var Pi = global.Pi;

@@ -32,17 +32,16 @@ const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
 const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") || "";
 const SIGNIN_TESTNET_URL = "https://appdcs.com/signin-testnet.html";
 const USER_NOT_FOUND_FR =
-  "Uid Testnet introuvable sur l’API Pi (clé Server Testnet manquante ou incorrecte). " +
-  "Dans Supabase → Edge Functions → Secrets : PI_A2U_API_KEY = Server API Key de l’app PiApps (sandbox/Testnet), " +
-  "puis : supabase functions deploy pi-a2u --no-verify-jwt. " +
-  "Ensuite rouvrez DCS via PiApps → Allow une fois → réessayez.";
+  "Uid Pi introuvable pour cette app. Rouvrez DCS via PiApps → Allow (scopes username + payments + wallet_address), puis réessayez Retirer.";
 
 const FEATURE_UNAVAILABLE_FR =
-  "Pi : « This feature is not available » sur A2U. " +
-  "Cause fréquente (wallet déjà créé) : PI_A2U_API_KEY = Server API Key MAINNET/Production " +
-  "alors que le retrait DCS est Testnet — A2U Mainnet n’est pas débloqué tant que les 5 wallets Testnet ne sont pas faits. " +
-  "Corrigez : secret PI_A2U_API_KEY = Server API Key de l’app SANDBOX/Testnet (même app que le seed PI_APP_WALLET_SEED Testnet). " +
-  "Puis : supabase functions deploy pi-a2u --no-verify-jwt. Ne recréez pas le wallet.";
+  "Pi refuse le paiement A2U (« This feature is not available »). " +
+  "Cause code fréquente : scope wallet_address manquant, ou paiement A2U incomplet bloqué. " +
+  "DCS demande maintenant wallet_address à l’Allow et nettoie les paiements incomplets avant retrait.";
+
+const MISSING_SCOPE_FR =
+  "Pi exige le scope wallet_address pour un retrait A2U (résoudre votre adresse wallet). " +
+  "Rouvrez DCS via PiApps → Allow une fois (username + payments + wallet_address) → Retirer.";
 
 const HORIZON_TESTNET = "https://api.testnet.minepi.com";
 const HORIZON_MAINNET = "https://api.mainnet.minepi.com";
@@ -173,7 +172,7 @@ function requireWalletSeed(seedOverride?: string, label = "PI_APP_WALLET_SEED") 
   return StellarSdk.Keypair.fromSecret(seed);
 }
 
-/** Détecte si la seed vit sur Horizon Testnet et/ou Mainnet (mismatch fréquent). */
+/** Diagnostic Horizon seulement (jamais bloquant : une même clé peut exister sur les 2 réseaux). */
 async function probeWalletNetworks(seed: string) {
   const keypair = requireWalletSeed(seed);
   const pub = keypair.publicKey();
@@ -189,18 +188,122 @@ async function probeWalletNetworks(seed: string) {
   const onMainnet = await exists(HORIZON_MAINNET);
   let diagnosis: string | null = null;
   if (onMainnet && !onTestnet) {
-    diagnosis =
-      "PI_APP_WALLET_SEED est un wallet MAINNET (présent sur Horizon Mainnet, absent Testnet). " +
-      "Pour le retrait DCS utilisez la seed de l’App Wallet TESTNET (Develop → app sandbox), pas Mainnet.";
+    diagnosis = "pubkey visible Mainnet, absente Testnet (Horizon).";
   } else if (!onTestnet && !onMainnet) {
-    diagnosis =
-      "Seed absente de Horizon Testnet et Mainnet (seed incorrecte, ou wallet jamais synchronisé). " +
-      "Vérifiez PI_APP_WALLET_SEED = seed S… exacte de l’App Wallet Testnet Develop.";
+    diagnosis = "pubkey absente Horizon Testnet et Mainnet (compte non sync / hors ligne).";
   } else if (onTestnet && onMainnet) {
-    diagnosis =
-      "Seed visible Testnet + Mainnet (rare). OK pour Testnet si PI_A2U_API_KEY = clé Server sandbox.";
+    diagnosis = "pubkey visible Testnet + Mainnet (normal possible).";
   }
   return { publicKey: pub, onTestnet, onMainnet, diagnosis };
+}
+
+/** Avant create A2U : compléter ou annuler les paiements serveur incomplets (sinon ongoing_payment_found). */
+async function reconcileIncompleteA2u(apiKey: string) {
+  const data = await piFetch(
+    "/payments/incomplete_server_payments",
+    "GET",
+    undefined,
+    apiKey
+  );
+  const list =
+    (data as { incomplete_server_payments?: PaymentDTO[] }).incomplete_server_payments ||
+    [];
+  const actions: Array<{ id: string; action: string }> = [];
+  for (const p of list) {
+    const id = String(p.identifier || "");
+    if (!id) continue;
+    const linkedTx = String(p.transaction?.txid || "").trim();
+    if (linkedTx) {
+      try {
+        await piFetch(`/payments/${id}/complete`, "POST", { txid: linkedTx }, apiKey);
+        actions.push({ id, action: "completed" });
+      } catch {
+        /* laisser pour retry manuel */
+      }
+      continue;
+    }
+    /* Pas de txid API : chercher memo = identifier sur Horizon avant d’annuler */
+    let foundTxid = "";
+    try {
+      const horizon = horizonFor(String(p.network || "Pi Testnet"));
+      const from = String(p.from_address || "");
+      if (from) {
+        const page = await horizon
+          .transactions()
+          .forAccount(from)
+          .order("desc")
+          .limit(30)
+          .call();
+        for (const tx of page.records || []) {
+          const memo = String((tx as { memo?: string }).memo || "");
+          if (memo === id && (tx as { successful?: boolean }).successful !== false) {
+            foundTxid = String((tx as { id?: string }).id || "");
+            break;
+          }
+        }
+      }
+    } catch {
+      /* Horizon KO → ne pas annuler aveuglément si doute : on tente cancel quand même sans tx */
+    }
+    if (foundTxid) {
+      try {
+        await piFetch(`/payments/${id}/complete`, "POST", { txid: foundTxid }, apiKey);
+        actions.push({ id, action: "completed_from_horizon" });
+      } catch {
+        /* ignore */
+      }
+      continue;
+    }
+    try {
+      await piFetch(`/payments/${id}/cancel`, "POST", undefined, apiKey);
+      actions.push({ id, action: "cancelled" });
+    } catch {
+      /* ignore */
+    }
+  }
+  return actions;
+}
+
+function normalizePiAmount(raw: number) {
+  const n = Math.round(Number(raw) * 1e7) / 1e7;
+  return n;
+}
+
+async function createA2uPayment(
+  body: Record<string, unknown>,
+  apiKey: string
+): Promise<PaymentDTO> {
+  try {
+    return (await piFetch("/payments", "POST", body, apiKey)) as PaymentDTO;
+  } catch (err) {
+    const raw = err instanceof Error ? err.message : String(err);
+    const payload =
+      err && typeof err === "object" && "payload" in err
+        ? (err as { payload?: Record<string, unknown> }).payload
+        : undefined;
+    if (!/ongoing_payment_found/i.test(raw)) throw err;
+    const ongoing = payload && (payload as { payment?: PaymentDTO }).payment;
+    const ongoingId = ongoing && String(ongoing.identifier || "");
+    if (ongoingId) {
+      const tx = String(ongoing.transaction?.txid || "").trim();
+      if (tx) {
+        try {
+          await piFetch(`/payments/${ongoingId}/complete`, "POST", { txid: tx }, apiKey);
+        } catch {
+          /* fall through cancel */
+        }
+      } else {
+        try {
+          await piFetch(`/payments/${ongoingId}/cancel`, "POST", undefined, apiKey);
+        } catch {
+          /* ignore */
+        }
+      }
+    } else {
+      await reconcileIncompleteA2u(apiKey);
+    }
+    return (await piFetch("/payments", "POST", body, apiKey)) as PaymentDTO;
+  }
 }
 
 async function submitOnChain(payment: PaymentDTO, seedOverride?: string, seedLabel?: string) {
@@ -391,7 +494,7 @@ Deno.serve(async (req) => {
     /* Retrait PI universel → toujours A2U Testnet (app DCS = Testnet / Test-Pi).
      * Jamais PI_APP_WALLET_SEED_MAINNET. Pas de secret admin. */
     if (action === "withdraw_self") {
-      const amount = Number(payload.amount);
+      const amount = normalizePiAmount(Number(payload.amount));
       if (!(amount > 0)) {
         return json({ ok: false, error: "Montant invalide (ex. 0.0000001)." }, 400);
       }
@@ -399,7 +502,6 @@ Deno.serve(async (req) => {
         return json({ ok: false, error: "Minimum : 0,0000001 PI." }, 400);
       }
 
-      const wantTestnet = true;
       const testnetUid = String((profile as ProfileRow).pi_uid_testnet || "").trim();
       const recipientUid = testnetUid;
       const countsTowardFiveWallets = true;
@@ -409,9 +511,7 @@ Deno.serve(async (req) => {
           {
             ok: false,
             error:
-              "Profil sans uid Testnet. Ouvrez " +
-              SIGNIN_TESTNET_URL +
-              " (ou l’app PiApps en Testnet) → Continuer avec Pi → Allow, puis réessayez le retrait.",
+              "Profil sans uid Testnet. Ouvrez DCS via PiApps → Allow (username + payments + wallet_address), puis réessayez.",
             signinTestnetUrl: SIGNIN_TESTNET_URL,
             network: "testnet",
             countsTowardFiveWallets: false,
@@ -420,7 +520,6 @@ Deno.serve(async (req) => {
         );
       }
 
-      /* Jamais PI_API_KEY Mainnet ici → sinon « User with uid … was not found » */
       const withdrawApiKey = PI_A2U_KEY;
       const withdrawSeed = WALLET_SEED;
       const seedLabel = "PI_APP_WALLET_SEED";
@@ -429,11 +528,10 @@ Deno.serve(async (req) => {
         return json(
           {
             ok: false,
-            error:
-              "PI_A2U_API_KEY manquant. Sans la Server API Key Testnet, Pi répond « User … was not found » pour les uid Testnet. Ajoutez le secret puis redéployez pi-a2u.",
+            error: "Config serveur A2U incomplète (clé API absente côté Edge).",
             network: "testnet",
             countsTowardFiveWallets: false,
-            needSecret: "PI_A2U_API_KEY",
+            code: "missing_a2u_key",
           },
           400
         );
@@ -442,44 +540,21 @@ Deno.serve(async (req) => {
         return json(
           {
             ok: false,
-            error:
-              "PI_APP_WALLET_SEED (Testnet) manquant. Seed S… du wallet app Testnet (Develop → App Wallet).",
+            error: "Config serveur A2U incomplète (seed app absente côté Edge).",
             network: "testnet",
             countsTowardFiveWallets: false,
+            code: "missing_wallet_seed",
           },
           400
         );
       }
 
-      /* Avant A2U : seed Mainnet vs Testnet (cause « feature not available » / mismatch) */
-      let seedProbe: Awaited<ReturnType<typeof probeWalletNetworks>>;
+      /* Diagnostic Horizon non bloquant (une pubkey peut exister sur les 2 réseaux). */
+      let seedProbe: Awaited<ReturnType<typeof probeWalletNetworks>> | null = null;
       try {
         seedProbe = await probeWalletNetworks(withdrawSeed);
-      } catch (seedErr) {
-        return json(
-          {
-            ok: false,
-            error: seedErr instanceof Error ? seedErr.message : String(seedErr),
-            network: "testnet",
-            countsTowardFiveWallets: false,
-          },
-          400
-        );
-      }
-      if (seedProbe.onMainnet && !seedProbe.onTestnet) {
-        return json(
-          {
-            ok: false,
-            error: seedProbe.diagnosis,
-            code: "seed_mainnet_not_testnet",
-            walletPublicKey: seedProbe.publicKey,
-            seedOnTestnet: false,
-            seedOnMainnet: true,
-            network: "testnet",
-            countsTowardFiveWallets: false,
-          },
-          400
-        );
+      } catch {
+        seedProbe = null;
       }
 
       const { data: walletRow } = await db
@@ -503,54 +578,82 @@ Deno.serve(async (req) => {
         );
       }
 
-      const memo = String(payload.memo || "DCS retrait PI").slice(0, 32);
+      const memo = String(payload.memo || "DCS retrait PI").slice(0, 28);
       const username = String(
         (profile as ProfileRow).pi_username ||
           (profile as ProfileRow).username ||
           ""
       ).trim();
 
+      let clearedIncomplete: Array<{ id: string; action: string }> = [];
+      try {
+        clearedIncomplete = await reconcileIncompleteA2u(withdrawApiKey);
+      } catch {
+        clearedIncomplete = [];
+      }
+
+      const paymentBody = {
+        payment: {
+          amount,
+          memo,
+          metadata: {
+            kind: "withdraw_pi",
+            app: "DCS",
+            purpose: "user_withdraw",
+            network: "testnet",
+            counts_toward_five_wallets: countsTowardFiveWallets,
+            to_username: username || null,
+          },
+          uid: recipientUid,
+        },
+      };
+
       let created: PaymentDTO;
       try {
-        created = (await piFetch(
-          "/payments",
-          "POST",
-          {
-            payment: {
-              amount,
-              memo,
-              metadata: {
-                kind: "withdraw_pi",
-                app: "DCS",
-                purpose: "user_withdraw",
-                network: "testnet",
-                counts_toward_five_wallets: countsTowardFiveWallets,
-                to_username: username || null,
-              },
-              uid: recipientUid,
-            },
-          },
-          withdrawApiKey
-        )) as PaymentDTO;
+        created = await createA2uPayment(paymentBody, withdrawApiKey);
       } catch (createErr) {
         const raw = createErr instanceof Error ? createErr.message : String(createErr);
+        const detail =
+          createErr && typeof createErr === "object" && "payload" in createErr
+            ? (createErr as { payload?: Record<string, unknown> }).payload
+            : undefined;
+        if (/missing_scope|wallet_address/i.test(raw)) {
+          return json(
+            {
+              ok: false,
+              error: MISSING_SCOPE_FR,
+              code: "missing_wallet_address_scope",
+              detail: detail || null,
+              network: "testnet",
+              countsTowardFiveWallets: false,
+            },
+            400
+          );
+        }
         if (/feature is not available|feature_not_available/i.test(raw)) {
           return json(
             {
               ok: false,
               error: FEATURE_UNAVAILABLE_FR,
               code: "pi_a2u_feature_unavailable",
-              hint:
-                "Vérifiez aussi seedOnTestnet=" +
-                seedProbe.onTestnet +
-                " seedOnMainnet=" +
-                seedProbe.onMainnet +
-                " pubkey=" +
-                seedProbe.publicKey.slice(0, 8) +
-                "…",
-              walletPublicKey: seedProbe.publicKey,
-              seedOnTestnet: seedProbe.onTestnet,
-              seedOnMainnet: seedProbe.onMainnet,
+              detail: detail || null,
+              clearedIncomplete,
+              seedOnTestnet: seedProbe ? seedProbe.onTestnet : null,
+              seedOnMainnet: seedProbe ? seedProbe.onMainnet : null,
+              network: "testnet",
+              countsTowardFiveWallets: false,
+            },
+            400
+          );
+        }
+        if (/too_many_cancelled_payments|too_many_payments/i.test(raw)) {
+          return json(
+            {
+              ok: false,
+              error:
+                "Pi limite temporairement les créations A2U (trop de paiements / annulations). Attendez puis réessayez Retirer.",
+              code: "pi_a2u_rate_limited",
+              detail: detail || null,
               network: "testnet",
               countsTowardFiveWallets: false,
             },
@@ -563,7 +666,7 @@ Deno.serve(async (req) => {
       const paymentId = created.identifier;
       if (!paymentId) throw new Error("Pi n’a pas renvoyé d’identifier.");
 
-      /* Paiement créé sur Mainnet avec une clé Production → mauvais secret */
+      /* Paiement créé sur Mainnet alors que DCS retire en Testnet */
       if (isMainnetNetwork(String(created.network || ""))) {
         try {
           await piFetch(`/payments/${paymentId}/cancel`, "POST", undefined, withdrawApiKey);
@@ -574,13 +677,12 @@ Deno.serve(async (req) => {
           {
             ok: false,
             error:
-              "Pi a créé un paiement MAINNET alors que DCS retire en Testnet. " +
-              "PI_A2U_API_KEY pointe vers l’app Production. Remplacez par la Server API Key SANDBOX/Testnet, " +
-              "seed = App Wallet Testnet, puis redéployez pi-a2u.",
+              "Pi a créé un paiement MAINNET alors que le retrait DCS est Testnet. " +
+              "Le serveur A2U n’est pas aligné sur l’app Testnet (redeploy pi-a2u après alignement).",
             code: "payment_created_on_mainnet",
             paymentId,
             paymentNetwork: created.network,
-            walletPublicKey: seedProbe.publicKey,
+            walletPublicKey: seedProbe ? seedProbe.publicKey : null,
             network: "testnet",
             countsTowardFiveWallets: false,
           },
@@ -746,13 +848,12 @@ Deno.serve(async (req) => {
         warning =
           "Schéma incomplet (pi_uid_testnet). Exécutez supabase/pi-uid-testnet.sql puis redéployez pi-auth + pi-a2u.";
       } else if (!HAS_DEDICATED_A2U_KEY) {
-        warning =
-          "PI_A2U_API_KEY absent → retrait Testnet impossible. Ajoutez la Server API Key SANDBOX (pas Production).";
-      } else if (seedProbe && seedProbe.onMainnet && !seedProbe.onTestnet) {
+        warning = "Config A2U incomplète côté Edge (clé dédiée absente).";
+      } else if (seedProbe && seedProbe.diagnosis) {
         warning = seedProbe.diagnosis;
       } else if (testnetProfiles === 0) {
         warning =
-          "Aucun pi_uid_testnet en base. Allow via PiApps (Testnet) après deploy pi-auth.";
+          "Aucun pi_uid_testnet en base. Allow via PiApps (scopes username + payments + wallet_address).";
       }
       return json({
         ok: true,
@@ -1022,19 +1123,27 @@ Deno.serve(async (req) => {
         String(payload.username || "")
       );
 
-      const created = (await piFetch("/payments", "POST", {
-        payment: {
-          amount,
-          memo,
-          metadata: {
-            kind: "a2u",
-            app: "DCS",
-            purpose: "testnet_unique_wallets",
-            to_username: username || null,
+      try {
+        await reconcileIncompleteA2u(PI_API_KEY);
+      } catch {
+        /* best-effort */
+      }
+      const created = await createA2uPayment(
+        {
+          payment: {
+            amount: normalizePiAmount(amount),
+            memo: String(memo).slice(0, 28),
+            metadata: {
+              kind: "a2u",
+              app: "DCS",
+              purpose: "testnet_unique_wallets",
+              to_username: username || null,
+            },
+            uid: piUid,
           },
-          uid: piUid,
         },
-      })) as PaymentDTO;
+        PI_API_KEY
+      );
 
       const paymentId = created.identifier;
       if (!paymentId) throw new Error("Pi n’a pas renvoyé d’identifier.");
@@ -1110,12 +1219,19 @@ Deno.serve(async (req) => {
         ? (err as { payload?: Record<string, unknown> }).payload
         : undefined;
     let code: string | null = null;
-    if (/user_not_found|was not found/i.test(raw)) {
+    if (/missing_scope|wallet_address/i.test(raw)) {
+      message = MISSING_SCOPE_FR;
+      code = "missing_wallet_address_scope";
+    } else if (/user_not_found|was not found/i.test(raw)) {
       message = USER_NOT_FOUND_FR;
       code = "pi_uid_not_found";
     } else if (/feature is not available|feature_not_available/i.test(raw)) {
       message = FEATURE_UNAVAILABLE_FR;
       code = "pi_a2u_feature_unavailable";
+    } else if (/ongoing_payment_found/i.test(raw)) {
+      message =
+        "Paiement A2U incomplet encore ouvert. Réessayez Retirer (DCS nettoie automatiquement).";
+      code = "ongoing_payment_found";
     } else if (/pi_uid_testnet|column/i.test(raw)) {
       message =
         "Schéma incomplet : exécutez supabase/pi-uid-testnet.sql dans le SQL Editor, redéployez pi-auth + pi-a2u.";
