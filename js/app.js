@@ -644,7 +644,7 @@
         clearBtn.disabled = true;
         setStatus("Déblocage : Allow Pi puis annulation du paiement en attente…");
         try {
-          await DCS.pi.authenticate(["username", "payments"]);
+          await DCS.pi.authenticate(["username", "payments", "wallet_address"]);
           setStatus(
             "Si « Pending Payment » a disparu, réessayez Déposer. Sinon : Débloquer à nouveau."
           );
@@ -734,7 +734,11 @@
       var authPromise = null;
       try {
         if (DCS.pi && typeof DCS.pi.authenticate === "function") {
-          authPromise = DCS.pi.authenticate(["username", "payments"]);
+          authPromise = DCS.pi.authenticate([
+            "username",
+            "payments",
+            "wallet_address"
+          ]);
         }
       } catch (eAuth) {
         authPromise = Promise.reject(eAuth);
@@ -784,21 +788,22 @@
       }
       if (!res || !res.ok) {
         let errMsg = (res && res.error) || "Échec du retrait Pi.";
-        if (/was not found|user_not_found/i.test(errMsg)) {
+        if (/missing_scope|wallet_address/i.test(errMsg)) {
           errMsg =
-            "Pi ne connaît pas cet identifiant pour l’app Testnet. Le compte est déjà autorisé : réessayez Retirer, la mise à jour se fait sans nouvel Allow.";
+            "Allow incomplet : Pi exige wallet_address pour le retrait A2U.\n" +
+            "PiApps → Allow une fois → Retirer.";
+        } else if (/was not found|user_not_found/i.test(errMsg)) {
+          errMsg =
+            "Identifiant Pi non reconnu pour cette app. PiApps → Allow → Retirer (sans nouvel secret).";
         } else if (
-          /feature is not available|feature_not_available|payment_created_on_mainnet|seed_mainnet/i.test(
+          /feature is not available|feature_not_available|ongoing_payment|payment_created_on_mainnet/i.test(
             errMsg
           )
         ) {
           errMsg =
-            "Retrait Testnet refusé (souvent mauvaise clé/seed).\n\n" +
-            "• PI_A2U_API_KEY = Server API Key SANDBOX/Testnet (pas Production/Mainnet)\n" +
-            "• PI_APP_WALLET_SEED = seed du même App Wallet Testnet\n" +
-            "• Puis : supabase functions deploy pi-a2u --no-verify-jwt\n" +
-            "• Rouvrir DCS via PiApps → Retirer\n\n" +
-            "(Ne recréez pas le wallet si déjà fait.)\n\n" +
+            "Retrait A2U refusé côté Pi.\n" +
+            "• Allow avec wallet_address\n" +
+            "• Réessayez (DCS nettoie les paiements incomplets)\n\n" +
             errMsg;
         }
         setStatus(errMsg, true);
@@ -5981,7 +5986,7 @@
   /**
    * Exigence Pi officielle (Common Mistakes / SDK) :
    * 1) await Pi.init({ version:"2.0", sandbox })
-   * 2) Pi.authenticate(["username","payments"], onIncompletePaymentFound)
+   * 2) Pi.authenticate(["username","payments","wallet_address"], onIncompletePaymentFound)
    * 3) envoyer accessToken au backend → GET /v2/me
    * En ecosystem / App Studio : AUCUNE navigation (pas d’autre onglet, pas de redirect).
    */
@@ -6129,7 +6134,11 @@
         var started = null;
         try {
           if (window.DCS && DCS.pi && typeof DCS.pi.authenticate === "function") {
-            started = DCS.pi.authenticate(["username", "payments"]);
+            started = DCS.pi.authenticate([
+              "username",
+              "payments",
+              "wallet_address"
+            ]);
           }
         } catch (eAuth) {
           started = Promise.reject(eAuth);
