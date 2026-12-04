@@ -10,8 +10,9 @@ window.DCS_CONFIG = {
    * Dans Developer Portal → Production URL : une de ces URLs (idéalement appdcs.com).
    */
   piNetBaseUrl: "https://damiecryptoservi2345.pinet.com/",
-  /* true = Testnet / Test-Pi (entrée PiApps normale, sans ?piSandbox=1).
-   * Override App Studio seulement : ?piSandbox=0|1 ou signin-testnet.html
+  /* true = mode SDK sandbox/Testnet pour Allow → pi_uid_testnet.
+   * A2U Testnet : ouvrir l’app Testnet (bandeau jaune/noir), pas PiApps Mainnet.
+   * Override : ?piSandbox=0|1 ou signin-testnet.html
    */
   piSandbox: true,
   /* true = auth Pi + dépôt Pi SDK ; mode listing Ecosystem */

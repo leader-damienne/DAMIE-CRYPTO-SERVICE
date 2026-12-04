@@ -848,7 +848,7 @@
           if (!/Preuve code|inconnu de l’app/i.test(errMsg)) {
             errMsg =
               "Uid du Allow inconnu de l’A2U Testnet.\n" +
-              "Rechargez via PiApps (Testnet) → Allow → Retirer.";
+              "Ouvrez l’app Testnet (bandeau jaune/noir, pas PiApps Mainnet) → Allow → Retirer.";
           }
           if (res && res.triedUid) {
             errMsg += "\nUid tenté : " + String(res.triedUid).slice(0, 8) + "…";
