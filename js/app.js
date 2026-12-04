@@ -6067,15 +6067,46 @@
     return "wallet.html";
   }
 
+  function inPiBrowserShell() {
+    try {
+      if (document.documentElement.classList.contains("pi-webview")) return true;
+      if (document.body && document.body.classList.contains("is-pi-browser")) {
+        return true;
+      }
+      var ua = navigator.userAgent || "";
+      if (/PiBrowser|PiNetwork|pinetwork/i.test(ua)) return true;
+      var host = String(location.hostname || "").toLowerCase();
+      if (/\.pinet\.com$/i.test(host) || host.indexOf("pinet.com") >= 0) {
+        return true;
+      }
+      /* Develop / App Studio ouvrent souvent en iframe */
+      if (window.parent && window.parent !== window) return true;
+    } catch (eShell) {}
+    return false;
+  }
+
   function showPiLoginError(errEl, msg) {
     const text =
       msg || "Connexion Pi impossible. Ouvrez cette page dans le Pi Browser.";
-    if (errEl) {
-      errEl.hidden = false;
-      errEl.style.display = "block";
-      errEl.style.color = "#f6465d";
-      errEl.textContent = text;
+    var target =
+      errEl ||
+      document.getElementById("signin-error") ||
+      document.getElementById("auth-setup-banner");
+    if (target) {
+      target.hidden = false;
+      target.removeAttribute("hidden");
+      target.style.display = "block";
+      target.style.color = "#f6465d";
+      target.style.fontWeight = "600";
+      target.style.whiteSpace = "pre-wrap";
+      target.textContent = text;
+      try {
+        target.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      } catch (eScroll) {}
     }
+    try {
+      showToast("Connexion Pi", text);
+    } catch (eToast) {}
   }
 
   /**
@@ -6158,26 +6189,31 @@
       target.disabled = true;
       target.textContent = "Connexion Pi…";
     }
+    var timedOut = false;
     try {
       const result = await Promise.race([
         DCS.auth.loginWithPi(authPromise),
         new Promise(function (resolve) {
           setTimeout(function () {
+            timedOut = true;
             resolve({
               ok: false,
               error:
-                "Pi n’a pas ouvert Allow. Ouvre https://damiecryptoservi2345.pinet.com dans le Pi Browser."
+                "Allow n’est pas apparu (12 s). Vérifie : 1) bandeau Testnet jaune/noir, 2) Develop → app Testnet → URL = https://appdcs.com/signin-testnet.html, 3) retape Continuer avec Pi."
             });
-          }, 20000);
+          }, 12000);
         })
       ]);
       if (!result || !result.ok) {
         showPiLoginError(
           errEl,
           (result && result.error) ||
-            "Connexion Pi impossible. Ouvrez cette page dans le Pi Browser."
+            "Connexion Pi impossible. Ouvrez cette page dans le Pi Browser (app Testnet)."
         );
         return result || { ok: false };
+      }
+      if (timedOut) {
+        /* course gagnée trop tard — ignorer */
       }
       try {
         updateAuthNav();
@@ -6215,25 +6251,57 @@
       btn.dataset.piLoginBound = "1";
       btn.addEventListener("click", function (ev) {
         if (ev && ev.preventDefault) ev.preventDefault();
-        var host = location.hostname || "";
-        if (
-          window.parent === window &&
-          (/netlify\.app$/i.test(host) || host === "appdcs.com")
-        ) {
+        var host = String(location.hostname || "").toLowerCase();
+        var hosted =
+          /netlify\.app$/i.test(host) ||
+          host === "appdcs.com" ||
+          host === "www.appdcs.com";
+        /*
+         * Ancien bug : on bloquait TOUT appdcs.com top-level → Continuer avec Pi
+         * ne lançait jamais Allow (gel « rien ne bouge »). Autoriser dans Pi Browser /
+         * Develop ; bloquer seulement un navigateur desktop hors Pi.
+         */
+        if (hosted && !inPiBrowserShell()) {
           showPiLoginError(
             errEl,
-            "Allow ne s’ouvre pas sur ce lien Netlify. Dans le Pi Browser, ouvre https://damiecryptoservi2345.pinet.com"
+            "Ouvre cette page depuis le Pi Browser → Develop → app Testnet (bandeau jaune/noir), pas depuis Chrome/Safari."
           );
+          return;
+        }
+        var forceSandbox =
+          /signin-testnet\.html$/i.test(String(location.pathname || "")) ||
+          window.__dcsPiSandboxForced === true ||
+          (window.DCS && DCS.pi && DCS.pi.useSandbox && DCS.pi.useSandbox());
+        if (!window.Pi || typeof window.Pi.authenticate !== "function") {
+          showPiLoginError(
+            errEl,
+            "SDK Pi indisponible. Recharge dans le Pi Browser (app Testnet Develop)."
+          );
+          return;
+        }
+        if (!window.__dcsPiReady) {
+          showPiLoginError(
+            errEl,
+            "Pi.init pas prêt. Attends 2 s puis retape Continuer avec Pi. Si ça continue : Develop → URL app Testnet = https://appdcs.com/signin-testnet.html"
+          );
+          try {
+            if (window.DCS && DCS.pi && typeof DCS.pi.init === "function") {
+              DCS.pi.init(forceSandbox ? { forceSandbox: true } : undefined);
+            }
+          } catch (eInitRetry) {}
           return;
         }
         var started = null;
         try {
           if (window.DCS && DCS.pi && typeof DCS.pi.authenticate === "function") {
-            started = DCS.pi.authenticate([
-              "username",
-              "payments",
-              "wallet_address"
-            ]);
+            started = DCS.pi.authenticate(
+              ["username", "payments", "wallet_address"],
+              forceSandbox ? { forceSandbox: true } : undefined
+            );
+          } else {
+            started = Promise.reject(
+              new Error("Module Pi DCS non prêt. Rechargez la page.")
+            );
           }
         } catch (eAuth) {
           started = Promise.reject(eAuth);
@@ -6505,6 +6573,21 @@
         setupBanner.hidden = false;
         setupBanner.textContent = DCS.backend.setupMessage();
       }
+      /* Si Pi.init reste silencieux : message visible, pas un gel muet */
+      try {
+        if (
+          /signin-testnet\.html$/i.test(String(location.pathname || "")) ||
+          document.getElementById("pi-login-btn")
+        ) {
+          setTimeout(function () {
+            if (window.__dcsPiReady) return;
+            showPiLoginError(
+              err,
+              "Pi.init lent ou bloqué. Vérifie Develop → app Testnet → URL = https://appdcs.com/signin-testnet.html puis recharge."
+            );
+          }, 8000);
+        }
+      } catch (eInitWatch) {}
       return;
     }
 
