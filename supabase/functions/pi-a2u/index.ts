@@ -796,6 +796,20 @@ Deno.serve(async (req) => {
       );
 
       const txid = await submitOnChain(created, withdrawSeed, seedLabel);
+      if (!txid) {
+        return json(
+          {
+            ok: false,
+            error:
+              "Soumission Horizon sans txid — retrait non confirmé. Solde DCS non débité.",
+            code: "missing_txid",
+            paymentId,
+            network: "testnet",
+            countsTowardFiveWallets: false,
+          },
+          500
+        );
+      }
       const completed = await piFetch(
         `/payments/${paymentId}/complete`,
         "POST",
