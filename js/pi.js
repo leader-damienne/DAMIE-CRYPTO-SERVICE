@@ -607,9 +607,13 @@
               ok: false,
               error: (data && data.error) || "Retrait refusé (" + res.status + ")",
               code: data && data.code,
+              stage: data && data.stage,
+              detail: data && data.detail,
               triedUid: data && data.triedUid,
               paymentId: data && data.paymentId,
               txid: data && data.txid,
+              fromAddress: data && data.fromAddress,
+              toAddress: data && data.toAddress,
               signinTestnetUrl: data && data.signinTestnetUrl,
               network: data && data.network,
               countsTowardFiveWallets: !!(data && data.countsTowardFiveWallets)
@@ -620,8 +624,11 @@
             return {
               ok: false,
               error:
-                "Retrait incomplet : pas de txid blockchain. Le solde DCS n’a pas dû être débité — réessayez.",
+                "Retrait incomplet : ok sans txid (Edge probablement pas à jour, ou réponse tronquée). Clés=" +
+                Object.keys(data || {}).join(",") +
+                ". Solde DCS non débité. Redéployez pi-a2u puis réessayez.",
               code: "missing_txid",
+              stage: "client_missing_txid",
               paymentId: data.paymentId || null,
               network: "testnet"
             };
