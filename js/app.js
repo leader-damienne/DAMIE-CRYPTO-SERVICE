@@ -787,15 +787,19 @@
         if (/was not found|user_not_found/i.test(errMsg)) {
           errMsg =
             "Pi ne connaît pas cet identifiant pour l’app Testnet. Le compte est déjà autorisé : réessayez Retirer, la mise à jour se fait sans nouvel Allow.";
-        } else if (/feature is not available|not available/i.test(errMsg)) {
+        } else if (
+          /feature is not available|feature_not_available|payment_created_on_mainnet|seed_mainnet/i.test(
+            errMsg
+          )
+        ) {
           errMsg =
-            "Pi A2U indisponible sur l’app Testnet.\n\n" +
-            "1) Pi Browser → Develop → app PiApps/Testnet\n" +
-            "2) Créer App Wallet Testnet (noter seed S…)\n" +
-            "3) Activer paiements / App-to-User si proposé\n" +
-            "4) Secrets Supabase : PI_A2U_API_KEY + PI_APP_WALLET_SEED\n" +
-            "5) supabase functions deploy pi-a2u --no-verify-jwt\n" +
-            "6) Rouvrir DCS via PiApps → Allow → Retirer";
+            "Retrait Testnet refusé (souvent mauvaise clé/seed).\n\n" +
+            "• PI_A2U_API_KEY = Server API Key SANDBOX/Testnet (pas Production/Mainnet)\n" +
+            "• PI_APP_WALLET_SEED = seed du même App Wallet Testnet\n" +
+            "• Puis : supabase functions deploy pi-a2u --no-verify-jwt\n" +
+            "• Rouvrir DCS via PiApps → Retirer\n\n" +
+            "(Ne recréez pas le wallet si déjà fait.)\n\n" +
+            errMsg;
         }
         setStatus(errMsg, true);
         alert(errMsg);
