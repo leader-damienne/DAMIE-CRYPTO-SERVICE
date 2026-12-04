@@ -130,41 +130,6 @@ function rowNameMatches(piName: string, row: ProfileNameRow) {
   );
 }
 
-async function profileStrength(
-  db: ReturnType<typeof admin>,
-  profileId: string
-) {
-  if (!profileId) {
-    return { walletTotal: 0, piBalance: 0, walletRows: 0, txCount: 0 };
-  }
-  const { data: walletRows } = await db
-    .from("wallets")
-    .select("symbol, amount")
-    .eq("user_id", profileId);
-  const { count: txCount } = await db
-    .from("transactions")
-    .select("id", { count: "exact", head: true })
-    .eq("user_id", profileId);
-
-  let walletTotal = 0;
-  let piBalance = 0;
-  let walletCount = 0;
-  (walletRows || []).forEach((row) => {
-    const amt = Number(row.amount) || 0;
-    if (amt > 0) walletCount += 1;
-    walletTotal += amt;
-    if (String(row.symbol || "").toUpperCase() === "PI") {
-      piBalance += amt;
-    }
-  });
-  return {
-    walletTotal,
-    piBalance,
-    walletRows: walletCount,
-    txCount: Number(txCount || 0),
-  };
-}
-
 /**
  * Tous les profils doublons d’un Allow Pi (tous utilisateurs) :
  * même stem de pseudo / même pi_uid / même pi_uid_testnet.
@@ -331,18 +296,6 @@ Deno.serve(async (req) => {
       .trim()
       .replace(/^@+/, "");
     const referredMeta = referredBy && referredBy !== "—" ? referredBy : "";
-    const preferredProfileId = String(
-      payload.linkProfileId ||
-        payload.preferredProfileId ||
-        payload.currentProfileId ||
-        ""
-    ).trim();
-    const rememberedProfileId = String(
-      payload.rememberedProfileId || payload.sessionProfileId || ""
-    ).trim();
-    const currentUsername = String(
-      payload.currentUsername || payload.current_username || ""
-    ).trim();
 
     /* 1) Compte déjà lié à ce Pi uid (Mainnet pi_uid OU Testnet pi_uid_testnet) */
     let linkedByUid = false;
@@ -369,47 +322,7 @@ Deno.serve(async (req) => {
      *    (évite un 3e compte vide). Si déjà lié par uid → on garde ce profil
      *    de session ; les soldes des doublons seront fusionnés dedans après.
      */
-    if (!linkedByUid) {
-      const preferredIds = [preferredProfileId, rememberedProfileId].filter(Boolean);
-      for (let i = 0; i < preferredIds.length; i++) {
-        const wantedId = preferredIds[i];
-        const preferred = await db
-          .from("profiles")
-          .select("id, email, username, pi_uid, pi_uid_testnet, pi_username, display_name, created_at")
-          .eq("id", wantedId)
-          .maybeSingle();
-        if (!preferred.data?.id) continue;
-        const row = preferred.data;
-        const linkedName =
-          rowNameMatches(piUser.username, row) ||
-          rowNameMatches(currentUsername, row) ||
-          namesLikelySame(piUser.username, currentUsername);
-        const strength = await profileStrength(db, row.id);
-        if (
-          linkedName ||
-          strength.walletTotal > 0 ||
-          strength.txCount > 0 ||
-          String(row.pi_uid || "").trim() ||
-          String(row.pi_uid_testnet || "").trim()
-        ) {
-          existing = {
-            data: {
-              id: row.id,
-              email: row.email,
-              username: row.username,
-              pi_uid: row.pi_uid,
-              pi_uid_testnet: row.pi_uid_testnet,
-              pi_username: row.pi_username,
-              created_at: row.created_at,
-            },
-            error: null,
-          } as typeof existing;
-          break;
-        }
-      }
-    }
-
-    if (!linkedByUid && !existing.data?.id && piUser.username) {
+    if (!linkedByUid && piUser.username) {
       const name = piUser.username;
       const seen: Record<string, true> = {};
       const candidates: Array<{
@@ -457,35 +370,27 @@ Deno.serve(async (req) => {
       let bestEmail: string | null = null;
       let bestUsername: string | null = null;
       let bestPiAmt = -1;
-      let bestWalletTotal = -1;
-      let bestWalletRows = -1;
-      let bestTxCount = -1;
       let bestCreated = "";
 
       for (let i = 0; i < candidates.length; i++) {
         const row = candidates[i];
         if (!rowNameMatches(name, row)) continue;
-        const strength = await profileStrength(db, row.id);
-        const piAmt = strength.piBalance;
+        const { data: w } = await db
+          .from("wallets")
+          .select("amount")
+          .eq("user_id", row.id)
+          .eq("symbol", "PI")
+          .maybeSingle();
+        const piAmt = Number(w && w.amount != null ? w.amount : 0);
         const created = String(row.created_at || "");
         if (
-          strength.walletTotal > bestWalletTotal ||
-          (strength.walletTotal === bestWalletTotal &&
-            (strength.txCount > bestTxCount ||
-              (strength.txCount === bestTxCount &&
-                (piAmt > bestPiAmt ||
-                  (piAmt === bestPiAmt &&
-                    (strength.walletRows > bestWalletRows ||
-                      (strength.walletRows === bestWalletRows &&
-                        (!bestCreated || created < bestCreated))))))))
+          piAmt > bestPiAmt ||
+          (piAmt === bestPiAmt && (!bestCreated || created < bestCreated))
         ) {
           bestId = row.id;
           bestEmail = row.email;
           bestUsername = row.username;
           bestPiAmt = piAmt;
-          bestWalletTotal = strength.walletTotal;
-          bestWalletRows = strength.walletRows;
-          bestTxCount = strength.txCount;
           bestCreated = created;
         }
       }

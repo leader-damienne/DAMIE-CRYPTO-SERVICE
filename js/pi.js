@@ -13,6 +13,20 @@
     return base + "/functions/v1/" + (name || "pi-payment");
   }
 
+  function shouldUseTestnetAuth(opts) {
+    try {
+      var path = String(location.pathname || "").toLowerCase();
+      if (
+        /signin-testnet\.html$/i.test(path) ||
+        /\/signin-testnet\/?$/i.test(path)
+      ) {
+        return true;
+      }
+      if (opts && opts.forceSandbox === true) return true;
+    } catch (ePath) {}
+    return false;
+  }
+
   function ecosystemMode() {
     return cfg().piEcosystemMode !== false;
   }
@@ -333,7 +347,8 @@
         }
       }
     } catch (eSess) {}
-    return fetch(functionsUrl("pi-auth"), {
+    var authFn = shouldUseTestnetAuth(opts) ? "pi-auth-testnet" : "pi-auth";
+    return fetch(functionsUrl(authFn), {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
