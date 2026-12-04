@@ -731,7 +731,15 @@
       ) {
         return;
       }
+      /* Retrait = toujours Testnet : éviter Allow écrit dans pi_uid (Mainnet). */
+      try {
+        window.__dcsPiSandboxForced = true;
+        localStorage.setItem("dcs_pi_sandbox", "1");
+        sessionStorage.setItem("dcs_pi_sandbox", "1");
+        if (window.DCS_CONFIG) window.DCS_CONFIG.piSandbox = true;
+      } catch (eForceSb) {}
       var authPromise = null;
+      var liveAuth = null;
       try {
         if (DCS.pi && typeof DCS.pi.authenticate === "function") {
           authPromise = DCS.pi.authenticate([
@@ -750,13 +758,20 @@
       try {
         if (authPromise && DCS.pi.sessionFromPiAuth) {
           const refreshed = await authPromise.then(function (auth) {
-            return DCS.pi.sessionFromPiAuth(auth);
+            liveAuth = auth;
+            return DCS.pi.sessionFromPiAuth(auth, { forceSandbox: true });
           });
           if (!refreshed || !refreshed.ok) {
             btn.disabled = false;
             btn.textContent = prevLabel || "Retirer vers mon wallet Pi";
             setStatus((refreshed && refreshed.error) || "Identifiant Pi non mis à jour.", true);
             return;
+          }
+          if (refreshed.piUid || refreshed.accessToken) {
+            liveAuth = {
+              user: { uid: refreshed.piUid || (liveAuth && liveAuth.user && liveAuth.user.uid) },
+              accessToken: refreshed.accessToken || (liveAuth && (liveAuth.accessToken || liveAuth.access_token))
+            };
           }
         }
       } catch (eRefresh) {
@@ -768,14 +783,21 @@
       setStatus("Retrait Testnet en cours…");
       let res;
       try {
+        var withdrawOpts = {
+          piUid:
+            (liveAuth && liveAuth.user && liveAuth.user.uid) ||
+            "",
+          accessToken:
+            (liveAuth && (liveAuth.accessToken || liveAuth.access_token)) ||
+            ""
+        };
         res = await Promise.race([
-          DCS.pi.withdrawWithPi(amount),
+          DCS.pi.withdrawWithPi(amount, withdrawOpts),
           new Promise(function (resolve) {
             setTimeout(function () {
               resolve({
                 ok: false,
-                error:
-                  "Délai dépassé. Si Pi dit « User … was not found » : secret PI_A2U_API_KEY (clé Testnet) manquant côté serveur."
+                error: "Délai dépassé sur le retrait. Réessayez Retirer."
               });
             }, 90000);
           })
@@ -792,9 +814,17 @@
           errMsg =
             "Allow incomplet : Pi exige wallet_address pour le retrait A2U.\n" +
             "PiApps → Allow une fois → Retirer.";
-        } else if (/was not found|user_not_found/i.test(errMsg)) {
+        } else if (
+          /was not found|user_not_found|pi_uid_not_found|Identifiant Pi/i.test(
+            errMsg
+          )
+        ) {
           errMsg =
-            "Identifiant Pi non reconnu pour cette app. PiApps → Allow → Retirer (sans nouvel secret).";
+            "Uid Pi du Allow non accepté pour l’A2U Testnet (souvent uid Mainnet stocké dans pi_uid_testnet, ou Allow sans force Testnet).\n" +
+            "Rechargez via PiApps → Allow → Retirer une fois (cette version envoie l’uid frais du Allow).";
+          if (res && res.triedUid) {
+            errMsg += "\nUid tenté : " + String(res.triedUid).slice(0, 8) + "…";
+          }
         } else if (
           /feature is not available|feature_not_available|ongoing_payment|payment_created_on_mainnet/i.test(
             errMsg
