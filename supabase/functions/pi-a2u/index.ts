@@ -15,8 +15,20 @@ const PI_API_BASE = Deno.env.get("PI_API_BASE") || "https://api.minepi.com";
 /* Clé Server API Testnet/Sandbox — OBLIGATOIRE pour A2U + retrait (jamais fallback Mainnet). */
 const PI_A2U_KEY = String(Deno.env.get("PI_A2U_API_KEY") || "").trim();
 const HAS_DEDICATED_A2U_KEY = !!PI_A2U_KEY;
+/* Clé Server Production/Mainnet (probe diagnostic seulement — pas pour payer en Mainnet). */
+const PI_MAINNET_KEY = String(Deno.env.get("PI_API_KEY") || "").trim();
 /* Alias historique : opérations Testnet = PI_A2U_KEY uniquement (jamais Mainnet) */
 const PI_API_KEY = PI_A2U_KEY;
+
+function serializeDetail(value: unknown): string | null {
+  if (value == null || value === "") return null;
+  if (typeof value === "string") return value;
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return String(value);
+  }
+}
 const WALLET_SEED = Deno.env.get("PI_APP_WALLET_SEED") || "";
 const WALLET_SEED_MAINNET =
   Deno.env.get("PI_APP_WALLET_SEED_MAINNET") ||
@@ -32,21 +44,147 @@ const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
 const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") || "";
 const SIGNIN_TESTNET_URL = "https://appdcs.com/signin-testnet.html";
 const USER_NOT_FOUND_FR =
-  "Uid Pi du Allow non reconnu par l’API A2U Testnet. Cause fréquente : pi_uid_testnet contenait un uid Mainnet (Allow sans force Testnet). " +
-  "Cette version utilise l’uid frais du Allow ; rechargez via PiApps → Allow → Retirer.";
+  "Uid du Allow inconnu de l’API A2U Testnet (clé app sandbox).";
 
 async function verifyPiAccessToken(accessToken: string) {
   const res = await fetch(`${PI_API_BASE}/v2/me`, {
     headers: { Authorization: `Bearer ${accessToken}` },
   });
-  const data = (await res.json().catch(() => ({}))) as {
-    uid?: string;
-    username?: string;
-  };
-  if (!res.ok || !data?.uid) {
-    throw new Error("Jeton Pi invalide ou expiré. Allow à nouveau via PiApps.");
+  const rawText = await res.text();
+  let data: Record<string, unknown> = {};
+  try {
+    data = rawText ? JSON.parse(rawText) : {};
+  } catch {
+    data = { raw: rawText };
   }
-  return { uid: String(data.uid), username: String(data.username || "") };
+  if (!res.ok || !data?.uid) {
+    const err = new Error(
+      "Jeton Pi invalide ou expiré (GET /v2/me HTTP " + res.status + ")."
+    ) as Error & { detail?: string; stage?: string };
+    err.stage = "pi_me";
+    err.detail = serializeDetail({
+      httpStatus: res.status,
+      body: data,
+    });
+    throw err;
+  }
+  return {
+    uid: String(data.uid),
+    username: String(data.username || ""),
+    meHttpStatus: res.status,
+  };
+}
+
+/**
+ * Si A2U Testnet dit user_not_found : sonder la clé Mainnet (sans laisser de paiement).
+ * - feature_not_available / create OK → l’uid appartient à l’app Production (Allow Mainnet)
+ * - user_not_found aussi → uid inconnu des deux apps
+ */
+async function probeUidAgainstMainnetKey(
+  uid: string,
+  amount: number
+): Promise<{
+  verdict: "allow_is_mainnet" | "unknown_both" | "no_mainnet_key" | "other";
+  detail: string;
+}> {
+  const mainKey = PI_MAINNET_KEY;
+  if (!mainKey || mainKey === PI_A2U_KEY) {
+    return {
+      verdict: "no_mainnet_key",
+      detail: "PI_API_KEY Mainnet absente ou identique à PI_A2U_API_KEY — probe impossible.",
+    };
+  }
+  try {
+    const created = (await piFetch(
+      "/payments",
+      "POST",
+      {
+        payment: {
+          amount: normalizePiAmount(Math.min(amount, 0.0000001)),
+          memo: "DCS probe net",
+          metadata: { kind: "probe_network", app: "DCS" },
+          uid,
+        },
+      },
+      mainKey
+    )) as PaymentDTO;
+    const pid = created.identifier;
+    if (pid) {
+      try {
+        await piFetch(`/payments/${pid}/cancel`, "POST", undefined, mainKey);
+      } catch {
+        /* best-effort */
+      }
+    }
+    return {
+      verdict: "allow_is_mainnet",
+      detail: serializeDetail({
+        probe: "mainnet_create_ok_then_cancel",
+        paymentNetwork: created.network,
+        paymentId: pid,
+      }) || "mainnet_create_ok",
+    };
+  } catch (probeErr) {
+    const raw = probeErr instanceof Error ? probeErr.message : String(probeErr);
+    const payload =
+      probeErr && typeof probeErr === "object" && "payload" in probeErr
+        ? (probeErr as { payload?: unknown }).payload
+        : undefined;
+    if (/feature is not available|feature_not_available/i.test(raw)) {
+      return {
+        verdict: "allow_is_mainnet",
+        detail: serializeDetail({
+          probe: "mainnet_feature_not_available",
+          error: raw,
+          body: payload,
+        }) || raw,
+      };
+    }
+    if (/user_not_found|was not found/i.test(raw)) {
+      return {
+        verdict: "unknown_both",
+        detail: serializeDetail({
+          probe: "mainnet_also_user_not_found",
+          error: raw,
+          body: payload,
+        }) || raw,
+      };
+    }
+    return {
+      verdict: "other",
+      detail: serializeDetail({
+        probe: "mainnet_other",
+        error: raw,
+        body: payload,
+      }) || raw,
+    };
+  }
+}
+
+function userNotFoundMessage(verdict: string, triedUid: string) {
+  const short = triedUid ? triedUid.slice(0, 8) + "…" : "?";
+  if (verdict === "allow_is_mainnet") {
+    return (
+      "Preuve code : l’uid du Allow (" +
+      short +
+      ") est connu de l’app Production/Mainnet, pas de l’A2U Testnet. " +
+      "Pi.init était probablement en Mainnet. Rechargez DCS via PiApps, Attendez le mode Testnet, Allow à nouveau, puis Retirer."
+    );
+  }
+  if (verdict === "unknown_both") {
+    return (
+      "L’uid du Allow (" +
+      short +
+      ") est inconnu de l’app Testnet et de l’app Mainnet (clé serveur). " +
+      "Allow et A2U ne pointent pas vers la même app PiDevelop."
+    );
+  }
+  return (
+    USER_NOT_FOUND_FR +
+    " Uid tenté : " +
+    short +
+    ". Rechargez via PiApps (Testnet) → Allow → Retirer."
+  );
 }
 
 const FEATURE_UNAVAILABLE_FR =
@@ -809,7 +947,7 @@ Deno.serve(async (req) => {
               ok: false,
               error: MISSING_SCOPE_FR,
               code: "missing_wallet_address_scope",
-              detail: detail || null,
+              detail: serializeDetail(detail),
               network: "testnet",
               countsTowardFiveWallets: false,
             },
@@ -822,7 +960,7 @@ Deno.serve(async (req) => {
               ok: false,
               error: FEATURE_UNAVAILABLE_FR,
               code: "pi_a2u_feature_unavailable",
-              detail: detail || null,
+              detail: serializeDetail(detail),
               clearedIncomplete,
               seedOnTestnet: seedProbe ? seedProbe.onTestnet : null,
               seedOnMainnet: seedProbe ? seedProbe.onMainnet : null,
@@ -839,7 +977,7 @@ Deno.serve(async (req) => {
               error:
                 "Pi limite temporairement les créations A2U (trop de paiements / annulations). Attendez puis réessayez Retirer.",
               code: "pi_a2u_rate_limited",
-              detail: detail || null,
+              detail: serializeDetail(detail),
               network: "testnet",
               countsTowardFiveWallets: false,
             },
@@ -847,15 +985,24 @@ Deno.serve(async (req) => {
           );
         }
         if (/user_not_found|was not found/i.test(raw)) {
+          const probe = await probeUidAgainstMainnetKey(recipientUid, amount);
           return json(
             {
               ok: false,
-              error: USER_NOT_FOUND_FR,
-              code: "pi_uid_not_found",
+              error: userNotFoundMessage(probe.verdict, recipientUid),
+              code:
+                probe.verdict === "allow_is_mainnet"
+                  ? "allow_network_mainnet"
+                  : "pi_uid_not_found",
+              stage: "pi_a2u_create",
               triedUid: recipientUid,
               uidSource,
               storedTestnetUid: storedTestnetUid || null,
-              detail: detail || null,
+              probeVerdict: probe.verdict,
+              detail: serializeDetail({
+                testnetCreate: { error: raw, body: detail },
+                mainnetProbe: probe,
+              }),
               network: "testnet",
               countsTowardFiveWallets: false,
             },
@@ -1531,11 +1678,20 @@ Deno.serve(async (req) => {
         "Schéma incomplet : exécutez supabase/pi-uid-testnet.sql dans le SQL Editor, redéployez pi-auth + pi-a2u.";
       code = "schema_incomplete";
     }
+    const stage =
+      err && typeof err === "object" && "stage" in err
+        ? String((err as { stage?: string }).stage || "")
+        : "";
+    const errDetail =
+      err && typeof err === "object" && "detail" in err
+        ? (err as { detail?: unknown }).detail
+        : detail;
     return json(
       {
         ok: false,
         error: message,
-        detail: detail || null,
+        detail: serializeDetail(errDetail),
+        stage: stage || null,
         code,
         signinTestnetUrl: SIGNIN_TESTNET_URL,
       },
