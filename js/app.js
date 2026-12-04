@@ -810,6 +810,12 @@
       }
       if (!res || !res.ok) {
         let errMsg = (res && res.error) || "Échec du retrait Pi.";
+        if (res && res.stage) {
+          errMsg = "[" + res.stage + "] " + errMsg;
+        }
+        if (res && res.detail && String(res.detail) !== String(res.error)) {
+          errMsg += "\nDétail : " + res.detail;
+        }
         if (/missing_scope|wallet_address/i.test(errMsg)) {
           errMsg =
             "Allow incomplet : Pi exige wallet_address pour le retrait A2U.\n" +
@@ -820,11 +826,18 @@
           )
         ) {
           errMsg =
-            "Uid Pi du Allow non accepté pour l’A2U Testnet (souvent uid Mainnet stocké dans pi_uid_testnet, ou Allow sans force Testnet).\n" +
-            "Rechargez via PiApps → Allow → Retirer une fois (cette version envoie l’uid frais du Allow).";
+            "Uid Pi du Allow non accepté pour l’A2U Testnet.\n" +
+            "Rechargez via PiApps → Allow → Retirer.";
           if (res && res.triedUid) {
             errMsg += "\nUid tenté : " + String(res.triedUid).slice(0, 8) + "…";
           }
+        } else if (
+          /horizon_load_account|introuvable|op_underfunded|underfunded/i.test(
+            errMsg
+          )
+        ) {
+          errMsg +=
+            "\n\nLe wallet app doit avoir assez de Test-Pi (réserve + montant + frais) sur Horizon Testnet.";
         } else if (
           /feature is not available|feature_not_available|ongoing_payment|payment_created_on_mainnet/i.test(
             errMsg
@@ -833,8 +846,14 @@
           errMsg =
             "Retrait A2U refusé côté Pi.\n" +
             "• Allow avec wallet_address\n" +
-            "• Réessayez (DCS nettoie les paiements incomplets)\n\n" +
+            "• Réessayez\n\n" +
             errMsg;
+        }
+        if (res && res.paymentId) {
+          errMsg += "\npaymentId : " + res.paymentId;
+        }
+        if (res && res.txid) {
+          errMsg += "\ntxid : " + res.txid;
         }
         setStatus(errMsg, true);
         alert(errMsg);

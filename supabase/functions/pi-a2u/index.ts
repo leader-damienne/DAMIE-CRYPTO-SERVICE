@@ -284,6 +284,54 @@ function normalizePiAmount(raw: number) {
   return n;
 }
 
+/** Stellar exige une décimale fixe — String(1e-7) === "1e-7" est rejeté par Horizon. */
+function stellarAmountString(raw: number) {
+  const n = normalizePiAmount(raw);
+  if (!(n > 0)) throw new Error("Montant Stellar invalide.");
+  let s = n.toFixed(7);
+  if (s.indexOf(".") >= 0) {
+    s = s.replace(/0+$/, "").replace(/\.$/, "");
+  }
+  if (!s.includes(".")) s = s + ".0";
+  return s;
+}
+
+function extractTxid(submitted: Record<string, unknown>) {
+  const id = String(
+    submitted.id ||
+      submitted.hash ||
+      submitted.transaction_hash ||
+      (submitted as { tx_hash?: string }).tx_hash ||
+      ""
+  ).trim();
+  return id;
+}
+
+function horizonErrMessage(err: unknown) {
+  if (!err || typeof err !== "object") return String(err || "erreur Horizon");
+  const e = err as {
+    message?: string;
+    response?: {
+      status?: number;
+      data?: {
+        title?: string;
+        detail?: string;
+        extras?: { result_codes?: Record<string, unknown> };
+      };
+    };
+  };
+  const data = e.response?.data;
+  const codes = data?.extras?.result_codes;
+  const parts = [
+    e.message,
+    data?.title,
+    data?.detail,
+    codes ? "codes=" + JSON.stringify(codes) : "",
+    e.response?.status ? "HTTP " + e.response.status : "",
+  ].filter(Boolean);
+  return parts.join(" | ") || String(err);
+}
+
 async function createA2uPayment(
   body: Record<string, unknown>,
   apiKey: string
@@ -324,42 +372,111 @@ async function createA2uPayment(
 async function submitOnChain(payment: PaymentDTO, seedOverride?: string, seedLabel?: string) {
   const keypair = requireWalletSeed(seedOverride, seedLabel || "PI_APP_WALLET_SEED");
   if (payment.from_address !== keypair.publicKey()) {
-    throw new Error(
+    const err = new Error(
       "private_seed_mismatch : seed ≠ wallet de l’app Pi (from_address " +
         payment.from_address +
         ", seed → " +
         keypair.publicKey() +
         ")."
-    );
+    ) as Error & { stage?: string };
+    err.stage = "seed_mismatch";
+    throw err;
   }
   if (payment.transaction?.txid) {
-    throw new Error("Paiement déjà lié à un txid : " + payment.transaction.txid);
+    const err = new Error(
+      "Paiement déjà lié à un txid : " + payment.transaction.txid
+    ) as Error & { stage?: string };
+    err.stage = "already_submitted";
+    throw err;
   }
 
-  const horizon = horizonFor(payment.network);
-  const account = await horizon.loadAccount(keypair.publicKey());
-  const baseFee = await horizon.fetchBaseFee();
-  const timebounds = await horizon.fetchTimebounds(180);
+  const net = String(payment.network || "");
+  const horizonUrl = isMainnetNetwork(net) ? HORIZON_MAINNET : HORIZON_TESTNET;
+  const horizon = horizonFor(net);
+  const pub = keypair.publicKey();
+
+  let account;
+  try {
+    account = await horizon.loadAccount(pub);
+  } catch (loadErr) {
+    const err = new Error(
+      "Étape horizon_load_account (" +
+        horizonUrl +
+        ") : compte app " +
+        pub.slice(0, 8) +
+        "… introuvable ou inaccessible. " +
+        horizonErrMessage(loadErr) +
+        " — le wallet app doit exister et être financé sur ce réseau (" +
+        (isMainnetNetwork(net) ? "Mainnet" : "Testnet") +
+        ")."
+    ) as Error & { stage?: string; detail?: string };
+    err.stage = "horizon_load_account";
+    err.detail = horizonErrMessage(loadErr);
+    throw err;
+  }
+
+  const amountStr = stellarAmountString(Number(payment.amount));
+  let baseFee: number;
+  let timebounds: { minTime: number; maxTime: number };
+  try {
+    baseFee = await horizon.fetchBaseFee();
+    timebounds = await horizon.fetchTimebounds(180);
+  } catch (feeErr) {
+    const err = new Error(
+      "Étape horizon_fee : " + horizonErrMessage(feeErr)
+    ) as Error & { stage?: string; detail?: string };
+    err.stage = "horizon_fee";
+    err.detail = horizonErrMessage(feeErr);
+    throw err;
+  }
 
   const tx = new StellarSdk.TransactionBuilder(account, {
     fee: String(baseFee),
-    networkPassphrase: payment.network,
+    networkPassphrase: net,
     timebounds,
   })
     .addOperation(
       StellarSdk.Operation.payment({
         destination: payment.to_address,
         asset: StellarSdk.Asset.native(),
-        amount: String(payment.amount),
+        amount: amountStr,
       })
     )
     .addMemo(StellarSdk.Memo.text(payment.identifier))
     .build();
 
   tx.sign(keypair);
-  const submitted = await horizon.submitTransaction(tx);
-  const txid = (submitted as { id?: string }).id;
-  if (!txid) throw new Error("Soumission Horizon OK mais txid manquant.");
+
+  let submitted: Record<string, unknown>;
+  try {
+    submitted = (await horizon.submitTransaction(tx)) as unknown as Record<
+      string,
+      unknown
+    >;
+  } catch (subErr) {
+    const err = new Error(
+      "Étape horizon_submit (" +
+        horizonUrl +
+        ", amount=" +
+        amountStr +
+        ") : " +
+        horizonErrMessage(subErr)
+    ) as Error & { stage?: string; detail?: string };
+    err.stage = "horizon_submit";
+    err.detail = horizonErrMessage(subErr);
+    throw err;
+  }
+
+  const txid = extractTxid(submitted);
+  if (!txid) {
+    const err = new Error(
+      "Étape horizon_submit : réponse sans id/hash. Clés=" +
+        Object.keys(submitted || {}).join(",")
+    ) as Error & { stage?: string; detail?: string };
+    err.stage = "horizon_txid_missing";
+    err.detail = JSON.stringify(submitted).slice(0, 400);
+    throw err;
+  }
   return txid;
 }
 
@@ -795,7 +912,59 @@ Deno.serve(async (req) => {
         { onConflict: "payment_id" }
       );
 
-      const txid = await submitOnChain(created, withdrawSeed, seedLabel);
+      let txid = "";
+      try {
+        txid = await submitOnChain(created, withdrawSeed, seedLabel);
+      } catch (subErr) {
+        const stage =
+          subErr && typeof subErr === "object" && "stage" in subErr
+            ? String((subErr as { stage?: string }).stage || "horizon_submit")
+            : "horizon_submit";
+        const detail =
+          subErr && typeof subErr === "object" && "detail" in subErr
+            ? String((subErr as { detail?: string }).detail || "")
+            : "";
+        const msg = subErr instanceof Error ? subErr.message : String(subErr);
+        await db.from("pi_payments").upsert(
+          {
+            payment_id: paymentId,
+            user_id: user.id,
+            amount,
+            memo,
+            status: "submit_failed",
+            pi_username: username || recipientUid,
+            meta: {
+              kind: "withdraw_pi",
+              direction: "app_to_user",
+              recipient_uid: recipientUid,
+              stage,
+              error: msg,
+              detail,
+              network: String(created.network || "testnet"),
+              from_address: created.from_address,
+              to_address: created.to_address,
+            },
+          },
+          { onConflict: "payment_id" }
+        );
+        return json(
+          {
+            ok: false,
+            error: msg,
+            code: "withdraw_submit_failed",
+            stage,
+            detail: detail || null,
+            paymentId,
+            paymentNetwork: created.network,
+            fromAddress: created.from_address,
+            toAddress: created.to_address,
+            amount,
+            network: "testnet",
+            countsTowardFiveWallets: false,
+          },
+          500
+        );
+      }
       if (!txid) {
         return json(
           {
@@ -803,6 +972,7 @@ Deno.serve(async (req) => {
             error:
               "Soumission Horizon sans txid — retrait non confirmé. Solde DCS non débité.",
             code: "missing_txid",
+            stage: "horizon_txid_missing",
             paymentId,
             network: "testnet",
             countsTowardFiveWallets: false,
@@ -810,12 +980,37 @@ Deno.serve(async (req) => {
           500
         );
       }
-      const completed = await piFetch(
-        `/payments/${paymentId}/complete`,
-        "POST",
-        { txid },
-        withdrawApiKey
-      );
+
+      let completed: Record<string, unknown>;
+      try {
+        completed = await piFetch(
+          `/payments/${paymentId}/complete`,
+          "POST",
+          { txid },
+          withdrawApiKey
+        );
+      } catch (compErr) {
+        const msg = compErr instanceof Error ? compErr.message : String(compErr);
+        return json(
+          {
+            ok: false,
+            error:
+              "Étape pi_complete : tx on-chain " +
+              txid +
+              " mais complete Pi a échoué : " +
+              msg +
+              ". Solde DCS non débité.",
+            code: "withdraw_complete_failed",
+            stage: "pi_complete",
+            detail: msg,
+            paymentId,
+            txid,
+            network: "testnet",
+            countsTowardFiveWallets: false,
+          },
+          500
+        );
+      }
 
       const { data: debit, error: debitErr } = await db.rpc(
         "dcs_debit_pi_for_withdraw",
