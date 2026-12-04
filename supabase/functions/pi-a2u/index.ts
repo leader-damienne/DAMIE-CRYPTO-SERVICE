@@ -32,7 +32,22 @@ const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
 const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") || "";
 const SIGNIN_TESTNET_URL = "https://appdcs.com/signin-testnet.html";
 const USER_NOT_FOUND_FR =
-  "Uid Pi introuvable pour cette app. Rouvrez DCS via PiApps → Allow (scopes username + payments + wallet_address), puis réessayez Retirer.";
+  "Uid Pi du Allow non reconnu par l’API A2U Testnet. Cause fréquente : pi_uid_testnet contenait un uid Mainnet (Allow sans force Testnet). " +
+  "Cette version utilise l’uid frais du Allow ; rechargez via PiApps → Allow → Retirer.";
+
+async function verifyPiAccessToken(accessToken: string) {
+  const res = await fetch(`${PI_API_BASE}/v2/me`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  const data = (await res.json().catch(() => ({}))) as {
+    uid?: string;
+    username?: string;
+  };
+  if (!res.ok || !data?.uid) {
+    throw new Error("Jeton Pi invalide ou expiré. Allow à nouveau via PiApps.");
+  }
+  return { uid: String(data.uid), username: String(data.username || "") };
+}
 
 const FEATURE_UNAVAILABLE_FR =
   "Pi refuse le paiement A2U (« This feature is not available »). " +
@@ -502,11 +517,50 @@ Deno.serve(async (req) => {
         return json({ ok: false, error: "Minimum : 0,0000001 PI." }, 400);
       }
 
-      const testnetUid = String((profile as ProfileRow).pi_uid_testnet || "").trim();
-      const recipientUid = testnetUid;
+      const storedTestnetUid = String(
+        (profile as ProfileRow).pi_uid_testnet || ""
+      ).trim();
+      const liveUidPayload = String(
+        payload.pi_uid || payload.uid || ""
+      ).trim();
+      const liveAccess = String(
+        payload.accessToken || payload.access_token || ""
+      ).trim();
+      let recipientUid = "";
+      let uidSource = "none";
+
+      /* 1) Jeton Allow frais → source de vérité (évite pi_uid_testnet périmé / Mainnet). */
+      if (liveAccess) {
+        try {
+          const me = await verifyPiAccessToken(liveAccess);
+          recipientUid = me.uid;
+          uidSource = "access_token";
+        } catch (tokErr) {
+          return json(
+            {
+              ok: false,
+              error:
+                tokErr instanceof Error
+                  ? tokErr.message
+                  : "Jeton Pi invalide. Allow via PiApps puis Retirer.",
+              code: "pi_token_invalid",
+              network: "testnet",
+              countsTowardFiveWallets: false,
+            },
+            400
+          );
+        }
+      } else if (liveUidPayload) {
+        recipientUid = liveUidPayload;
+        uidSource = "payload_pi_uid";
+      } else if (storedTestnetUid) {
+        recipientUid = storedTestnetUid;
+        uidSource = "pi_uid_testnet";
+      }
+
       const countsTowardFiveWallets = true;
 
-      if (!testnetUid) {
+      if (!recipientUid) {
         return json(
           {
             ok: false,
@@ -518,6 +572,21 @@ Deno.serve(async (req) => {
           },
           400
         );
+      }
+
+      /* Persister l’uid frais sur le profil de session (colonne Testnet uniquement). */
+      if (recipientUid && recipientUid !== storedTestnetUid) {
+        try {
+          await db
+            .from("profiles")
+            .update({
+              pi_uid_testnet: recipientUid,
+              pi_last_auth_network: "testnet",
+            })
+            .eq("id", user.id);
+        } catch {
+          /* non bloquant */
+        }
       }
 
       const withdrawApiKey = PI_A2U_KEY;
@@ -653,6 +722,22 @@ Deno.serve(async (req) => {
               error:
                 "Pi limite temporairement les créations A2U (trop de paiements / annulations). Attendez puis réessayez Retirer.",
               code: "pi_a2u_rate_limited",
+              detail: detail || null,
+              network: "testnet",
+              countsTowardFiveWallets: false,
+            },
+            400
+          );
+        }
+        if (/user_not_found|was not found/i.test(raw)) {
+          return json(
+            {
+              ok: false,
+              error: USER_NOT_FOUND_FR,
+              code: "pi_uid_not_found",
+              triedUid: recipientUid,
+              uidSource,
+              storedTestnetUid: storedTestnetUid || null,
               detail: detail || null,
               network: "testnet",
               countsTowardFiveWallets: false,

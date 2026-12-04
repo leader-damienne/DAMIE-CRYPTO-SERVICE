@@ -259,8 +259,9 @@
 
   /**
    * Échange accessToken Pi → session Supabase DCS (après Pi.authenticate).
+   * opts.forceSandbox=true → toujours écrire pi_uid_testnet (retrait A2U).
    */
-  function sessionFromPiAuth(auth) {
+  function sessionFromPiAuth(auth, opts) {
     global.__dcsPiAuthResult = null;
     global.__dcsPiAuthScopes = null;
     var accessToken = auth && (auth.accessToken || auth.access_token);
@@ -269,6 +270,15 @@
         ok: false,
         error: "Jeton Pi manquant après authentification."
       });
+    }
+    var sandbox =
+      (opts && opts.forceSandbox === true) || useSandbox() ? true : false;
+    if (sandbox) {
+      try {
+        global.__dcsPiSandboxForced = true;
+        localStorage.setItem("dcs_pi_sandbox", "1");
+        sessionStorage.setItem("dcs_pi_sandbox", "1");
+      } catch (eSb) {}
     }
     return fetch(functionsUrl("pi-auth"), {
       method: "POST",
@@ -280,9 +290,9 @@
         accessToken: accessToken,
         uid: auth.user && auth.user.uid,
         username: auth.user && auth.user.username,
-        /* Indique à pi-auth de stocker pi_uid_testnet sans écraser pi_uid Mainnet */
-        sandbox: useSandbox(),
-        network: useSandbox() ? "testnet" : "mainnet",
+        /* Testnet : stocker pi_uid_testnet sans écraser pi_uid Mainnet */
+        sandbox: sandbox,
+        network: sandbox ? "testnet" : "mainnet",
         referred_by: (function () {
           try {
             var r = localStorage.getItem("dcs_ref") || "";
@@ -314,7 +324,13 @@
             }
             return DCS.auth.hydrate().then(function (ok) {
               return ok
-                ? { ok: true, user: data.user }
+                ? {
+                    ok: true,
+                    user: data.user,
+                    piUid: (auth.user && auth.user.uid) || "",
+                    accessToken: accessToken,
+                    sandbox: sandbox
+                  }
                 : { ok: false, error: "Profil DCS introuvable après login Pi." };
             });
           });
@@ -538,7 +554,7 @@
    * A2U — Retrait PI DCS → wallet Pi (tous les users).
    * Toujours Testnet (app DCS = Test-Pi / PiApps) — jamais seed Mainnet.
    */
-  function withdrawWithPi(amount) {
+  function withdrawWithPi(amount, opts) {
     var MIN_PI = 0.0000001;
     var amt = Number(amount);
     if (!(amt >= MIN_PI)) {
@@ -553,6 +569,10 @@
     if (!DCS.backend || !DCS.backend.client) {
       return Promise.resolve({ ok: false, error: "Backend DCS non prêt." });
     }
+    var liveUid = String((opts && (opts.piUid || opts.uid)) || "").trim();
+    var liveToken = String(
+      (opts && (opts.accessToken || opts.piAccessToken)) || ""
+    ).trim();
 
     return DCS.backend.client.auth.getSession().then(function (sessRes) {
       var token =
@@ -575,7 +595,10 @@
           amount: amt,
           memo: "DCS retrait PI",
           network: "testnet",
-          sandbox: true
+          sandbox: true,
+          /* uid frais du Allow — évite pi_uid_testnet périmé / mauvaise colonne */
+          pi_uid: liveUid || undefined,
+          accessToken: liveToken || undefined
         })
       }).then(function (res) {
         return res.json().then(function (data) {
@@ -583,6 +606,8 @@
             return {
               ok: false,
               error: (data && data.error) || "Retrait refusé (" + res.status + ")",
+              code: data && data.code,
+              triedUid: data && data.triedUid,
               signinTestnetUrl: data && data.signinTestnetUrl,
               network: data && data.network,
               countsTowardFiveWallets: !!(data && data.countsTowardFiveWallets)
