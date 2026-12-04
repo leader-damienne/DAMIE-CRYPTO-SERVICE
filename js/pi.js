@@ -155,19 +155,40 @@
   }
 
   var initPromise = null;
+  var initSandboxUsed = null;
 
-  function initPi() {
-    if (initPromise) return initPromise;
+  /**
+   * opts.forceSandbox=true : ré-init Pi en Testnet même si un init Mainnet
+   * a déjà eu lieu (sinon Allow → uid Mainnet → A2U Testnet = user_not_found).
+   */
+  function initPi(opts) {
+    var wantSandbox =
+      (opts && opts.forceSandbox === true) || useSandbox() ? true : false;
+    if (opts && opts.forceSandbox === true) {
+      try {
+        global.__dcsPiSandboxForced = true;
+        localStorage.setItem("dcs_pi_sandbox", "1");
+        sessionStorage.setItem("dcs_pi_sandbox", "1");
+        if (global.DCS_CONFIG) global.DCS_CONFIG.piSandbox = true;
+      } catch (eForce) {}
+    }
+    if (initPromise && initSandboxUsed === wantSandbox) return initPromise;
+    initPromise = null;
+    global.__dcsPiReady = false;
+    initSandboxUsed = wantSandbox;
     initPromise = ensurePiSdk()
       .then(function (Pi) {
-        var sandbox = useSandbox();
-        return Promise.resolve(Pi.init({ version: "2.0", sandbox: sandbox })).then(function () {
+        return Promise.resolve(
+          Pi.init({ version: "2.0", sandbox: wantSandbox })
+        ).then(function () {
           global.__dcsPiReady = true;
+          global.__dcsPiInitSandbox = wantSandbox;
           return Pi;
         });
       })
       .catch(function (err) {
         initPromise = null;
+        initSandboxUsed = null;
         throw err;
       });
     return initPromise;
@@ -242,19 +263,27 @@
    */
   var PI_AUTH_SCOPES = ["username", "payments", "wallet_address"];
 
-  function authenticate(scopes) {
+  function authenticate(scopes, opts) {
     var sc = scopes && scopes.length ? scopes : PI_AUTH_SCOPES.slice();
+    var forceSandbox = !!(opts && opts.forceSandbox);
     var Pi = global.Pi;
+    var sandboxOk =
+      global.__dcsPiReady &&
+      (!forceSandbox || global.__dcsPiInitSandbox === true);
     /* Appel direct dans le geste du doigt. Un .then() après await empêche Allow. */
-    if (global.__dcsPiReady && Pi && typeof Pi.authenticate === "function") {
+    if (sandboxOk && Pi && typeof Pi.authenticate === "function") {
       return Promise.resolve(Pi.authenticate(sc, onIncompletePaymentFound));
     }
-    return initPi().then(function (readyPi) {
-      if (!readyPi || typeof readyPi.authenticate !== "function") {
-        throw new Error("Ouvrez DCS dans le Pi Browser pour vous connecter avec Pi.");
+    return initPi(forceSandbox ? { forceSandbox: true } : undefined).then(
+      function (readyPi) {
+        if (!readyPi || typeof readyPi.authenticate !== "function") {
+          throw new Error(
+            "Ouvrez DCS dans le Pi Browser pour vous connecter avec Pi."
+          );
+        }
+        return readyPi.authenticate(sc, onIncompletePaymentFound);
       }
-      return readyPi.authenticate(sc, onIncompletePaymentFound);
-    });
+    );
   }
 
   /**
@@ -609,6 +638,7 @@
               code: data && data.code,
               stage: data && data.stage,
               detail: data && data.detail,
+              probeVerdict: data && data.probeVerdict,
               triedUid: data && data.triedUid,
               paymentId: data && data.paymentId,
               txid: data && data.txid,

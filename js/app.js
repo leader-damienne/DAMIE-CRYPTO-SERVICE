@@ -742,11 +742,11 @@
       var liveAuth = null;
       try {
         if (DCS.pi && typeof DCS.pi.authenticate === "function") {
-          authPromise = DCS.pi.authenticate([
-            "username",
-            "payments",
-            "wallet_address"
-          ]);
+          /* forceSandbox : ré-init Testnet si un init Mainnet a déjà eu lieu */
+          authPromise = DCS.pi.authenticate(
+            ["username", "payments", "wallet_address"],
+            { forceSandbox: true }
+          );
         }
       } catch (eAuth) {
         authPromise = Promise.reject(eAuth);
@@ -809,25 +809,47 @@
         btn.textContent = prevLabel || "Retirer vers mon wallet Pi";
       }
       if (!res || !res.ok) {
+        function fmtDetail(d) {
+          if (d == null || d === "") return "";
+          if (typeof d === "string") return d;
+          try {
+            return JSON.stringify(d);
+          } catch (e) {
+            return String(d);
+          }
+        }
         let errMsg = (res && res.error) || "Échec du retrait Pi.";
         if (res && res.stage) {
           errMsg = "[" + res.stage + "] " + errMsg;
         }
-        if (res && res.detail && String(res.detail) !== String(res.error)) {
-          errMsg += "\nDétail : " + res.detail;
+        var detailStr = fmtDetail(res && res.detail);
+        if (detailStr && detailStr !== String(res.error)) {
+          errMsg += "\nDétail : " + detailStr;
         }
         if (/missing_scope|wallet_address/i.test(errMsg)) {
           errMsg =
             "Allow incomplet : Pi exige wallet_address pour le retrait A2U.\n" +
             "PiApps → Allow une fois → Retirer.";
         } else if (
-          /was not found|user_not_found|pi_uid_not_found|Identifiant Pi/i.test(
+          /allow_network_mainnet|connu de l’app Production|Allow Mainnet/i.test(
             errMsg
           )
         ) {
-          errMsg =
-            "Uid Pi du Allow non accepté pour l’A2U Testnet.\n" +
-            "Rechargez via PiApps → Allow → Retirer.";
+          /* garder le message Edge (preuve Mainnet vs Testnet) */
+          if (res && res.triedUid) {
+            errMsg += "\nUid : " + String(res.triedUid).slice(0, 8) + "…";
+          }
+        } else if (
+          /was not found|user_not_found|pi_uid_not_found|Uid du Allow inconnu/i.test(
+            errMsg
+          )
+        ) {
+          /* ne pas écraser un message Edge déjà précis */
+          if (!/Preuve code|inconnu de l’app/i.test(errMsg)) {
+            errMsg =
+              "Uid du Allow inconnu de l’A2U Testnet.\n" +
+              "Rechargez via PiApps (Testnet) → Allow → Retirer.";
+          }
           if (res && res.triedUid) {
             errMsg += "\nUid tenté : " + String(res.triedUid).slice(0, 8) + "…";
           }
