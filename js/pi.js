@@ -309,6 +309,30 @@
         sessionStorage.setItem("dcs_pi_sandbox", "1");
       } catch (eSb) {}
     }
+    var currentProfileId = "";
+    var rememberedProfileId = "";
+    var currentUsername = "";
+    try {
+      currentProfileId = String(
+        (global.DCS && DCS.user && DCS.user.id) || ""
+      ).trim();
+      currentUsername = String(
+        (global.DCS &&
+          DCS.user &&
+          (DCS.user.piUsername || DCS.user.username || DCS.user.displayName)) ||
+          ""
+      ).trim();
+    } catch (eUser) {}
+    try {
+      var rawSession = localStorage.getItem("dcs_session") || "";
+      if (rawSession) {
+        var parsedSession = JSON.parse(rawSession);
+        rememberedProfileId = String(parsedSession && parsedSession.userId).trim();
+        if (!currentUsername) {
+          currentUsername = String(parsedSession && parsedSession.username).trim();
+        }
+      }
+    } catch (eSess) {}
     return fetch(functionsUrl("pi-auth"), {
       method: "POST",
       headers: {
@@ -322,6 +346,9 @@
         /* Testnet : stocker pi_uid_testnet sans écraser pi_uid Mainnet */
         sandbox: sandbox,
         network: sandbox ? "testnet" : "mainnet",
+        linkProfileId: currentProfileId || undefined,
+        rememberedProfileId: rememberedProfileId || undefined,
+        currentUsername: currentUsername || undefined,
         referred_by: (function () {
           try {
             var r = localStorage.getItem("dcs_ref") || "";
