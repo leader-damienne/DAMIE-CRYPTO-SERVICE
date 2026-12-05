@@ -6099,30 +6099,48 @@
     return false;
   }
 
+  function setPiLoginStatus(text) {
+    var el = document.getElementById("pi-login-status");
+    if (!el) return;
+    el.hidden = false;
+    el.style.display = "block";
+    el.style.color = "var(--gold-muted)";
+    el.style.fontWeight = "500";
+    el.textContent = text || "";
+    try {
+      if (typeof window.__dcsPiLog === "function") {
+        window.__dcsPiLog("status", text);
+      }
+    } catch (eLog) {}
+  }
+
   function showPiLoginError(errEl, msg, soft) {
-    const text =
-      msg || "Connexion Pi impossible. Ouvrez cette page dans le Pi Browser.";
+    /* Jamais de jargon technique ; statut neutre (pas de rouge criard). */
+    var text = msg || "Connexion Pi impossible. Réessayez.";
+    if (
+      /Develop|bandeau|Sandbox|Netlify|Chrome|Pi Utilities|piSandbox|A2U|horizon|txid|uid /i.test(
+        text
+      )
+    ) {
+      text = "Connexion Pi impossible. Réessayez.";
+    }
+    setPiLoginStatus(text);
     var target =
       errEl ||
       document.getElementById("signin-error") ||
       document.getElementById("auth-setup-banner");
     if (target) {
-      target.hidden = false;
-      target.removeAttribute("hidden");
-      target.style.display = "block";
-      target.style.color = soft ? "var(--gold-muted)" : "#f6465d";
-      target.style.fontWeight = soft ? "500" : "600";
-      target.style.whiteSpace = "pre-wrap";
-      target.textContent = text;
-      try {
-        target.scrollIntoView({ behavior: "smooth", block: "nearest" });
-      } catch (eScroll) {}
+      /* Garder l’élément pour compat, mais style neutre (pas rouge). */
+      target.hidden = true;
+      target.textContent = "";
     }
-    if (!soft) {
-      try {
-        showToast("Connexion Pi", text);
-      } catch (eToast) {}
-    }
+    try {
+      if (typeof window.__dcsPiLog === "function") {
+        window.__dcsPiLog("user-msg", { soft: !!soft, text: text });
+      } else {
+        console.info("[DCS Pi] user-msg", text);
+      }
+    } catch (eToast) {}
   }
 
   /**
@@ -6202,37 +6220,38 @@
       document.getElementById("pi-login-btn-header");
     const prev = target ? target.textContent : "";
     if (target) {
-      target.disabled = true;
+      /* Ne pas disabled — garde le feedback visible et le re-tap possible. */
+      target.disabled = false;
       target.textContent = "Connexion Pi…";
     }
+    setPiLoginStatus("Demande d’autorisation Pi…");
+    var settled = false;
+    var waitTimer = setTimeout(function () {
+      if (settled) return;
+      setPiLoginStatus(
+        "Autorisation Pi en attente… Si rien n’apparaît, fermez l’onglet et rouvrez ce lien."
+      );
+      try {
+        if (typeof window.__dcsPiLog === "function") {
+          window.__dcsPiLog("auth-still-waiting", { ms: 25000 });
+        }
+      } catch (eW) {}
+    }, 25000);
     try {
-      /*
-       * Ne PAS race-timeout l’Allow (12 s tuait le dialogue Pi et affichait
-       * un faux échec rouge). Attendre le consentement utilisateur + backend.
-       */
       const result = await DCS.auth.loginWithPi(authPromise);
+      settled = true;
+      clearTimeout(waitTimer);
       if (!result || !result.ok) {
         var failMsg =
           (result && result.error) ||
           "Connexion Pi impossible. Réessayez.";
-        /* Neutraliser jargon technique remonté du backend */
-        if (
-          /Develop|bandeau|Sandbox|Netlify|Chrome|Pi Utilities|piSandbox|A2U/i.test(
-            failMsg
-          )
-        ) {
-          failMsg = "Connexion Pi impossible. Réessayez.";
-        }
         showPiLoginError(errEl, failMsg);
         return result || { ok: false };
       }
+      setPiLoginStatus("Connexion enregistrée…");
       try {
         updateAuthNav();
       } catch (eNav) {}
-      /*
-       * Ecosystem / Pi Browser : après Allow, ouvrir l’app automatiquement.
-       * Hors ecosystem + clic bouton : navigation classique.
-       */
       if (isEcosystemMode()) {
         enterAppAfterPiAuth();
         return { ok: true, entered: true };
@@ -6242,9 +6261,13 @@
       }
       return { ok: true };
     } catch (e) {
+      settled = true;
+      clearTimeout(waitTimer);
       showPiLoginError(errEl, (e && e.message) || String(e));
       return { ok: false, error: (e && e.message) || String(e) };
     } finally {
+      settled = true;
+      clearTimeout(waitTimer);
       if (target) {
         target.disabled = false;
         target.textContent = prev || "Continuer avec Pi";
@@ -6267,11 +6290,12 @@
       } catch (eEn) {}
       btn.addEventListener("click", function (ev) {
         if (ev && ev.preventDefault) ev.preventDefault();
-        /* Feedback immédiat — même si Allow / init échoue ensuite. */
         try {
           btn.disabled = false;
+          btn.removeAttribute("disabled");
           btn.textContent = "Connexion Pi…";
         } catch (eFb) {}
+        setPiLoginStatus("Connexion Pi en cours…");
         var host = String(location.hostname || "").toLowerCase();
         var onTestnetSignin =
           /signin-testnet\.html$/i.test(String(location.pathname || "")) ||
@@ -6287,11 +6311,6 @@
             typeof DCS.pi.isPiSandboxFrame === "function" &&
             DCS.pi.isPiSandboxFrame()) ||
           false;
-        /*
-         * Sur entrée Testnet Netlify : toujours tenter authenticate (Allow
-         * n’apparaît que dans Pi Browser). Ne plus bloquer sur UA/shell —
-         * ça donnait l’impression que le bouton « ne fait rien ».
-         */
         if (
           !onTestnetSignin &&
           !inSandbox &&
@@ -6320,10 +6339,6 @@
           return;
         }
         var wantSandbox = inSandbox ? true : false;
-        /*
-         * Si init pas prêt : tenter quand même authenticate dans le geste
-         * (Pi Browser ouvre souvent Allow). Relancer init en arrière-plan.
-         */
         if (
           !window.__dcsPiReady ||
           window.__dcsPiInitSandbox !== wantSandbox
@@ -6346,38 +6361,72 @@
                 .catch(function () {});
             }
           } catch (eInitRetry) {}
-          /* Si vraiment pas d’init du tout, un 2e tap après ~1 s suffit. */
-          if (!window.__dcsPiReady && !window.Pi) {
-            showPiLoginError(errEl, "Connexion Pi en cours… Réessayez.");
-            try {
-              btn.textContent = "Continuer avec Pi";
-            } catch (eTxt3) {}
-            return;
-          }
         }
         var started = null;
         try {
           if (onTestnetSignin && window.DCS && DCS.pi && DCS.pi.markTestnetEntry) {
             DCS.pi.markTestnetEntry();
           }
-          /* Appel synchrone dans le clic — pas de initPi().then(...) (casse le geste). */
-          started = window.Pi.authenticate(
-            ["username", "payments", "wallet_address"],
-            function (payment) {
-              try {
-                if (
-                  window.DCS &&
-                  DCS.pi &&
-                  typeof DCS.pi.handleIncompletePayment === "function"
-                ) {
-                  return DCS.pi.handleIncompletePayment(payment);
-                }
-              } catch (eInc) {}
-              return Promise.resolve();
+          /*
+           * Sign-in Testnet : scopes minimaux doc Pi (username + payments)
+           * pour maximiser l’apparition du dialogue Allow.
+           * wallet_address reste demandé au retrait.
+           */
+          var scopes = onTestnetSignin
+            ? ["username", "payments"]
+            : ["username", "payments", "wallet_address"];
+          try {
+            if (typeof window.__dcsPiLog === "function") {
+              window.__dcsPiLog("authenticate-call", {
+                scopes: scopes,
+                ready: !!window.__dcsPiReady,
+                sandbox: window.__dcsPiInitSandbox,
+                host: host,
+                build: window.__dcsBuild || "?"
+              });
             }
-          );
+          } catch (eLogA) {}
+          setPiLoginStatus("Demande d’autorisation Pi…");
+          started = window.Pi.authenticate(scopes, function (payment) {
+            try {
+              if (
+                window.DCS &&
+                DCS.pi &&
+                typeof DCS.pi.handleIncompletePayment === "function"
+              ) {
+                return DCS.pi.handleIncompletePayment(payment);
+              }
+            } catch (eInc) {}
+            return Promise.resolve();
+          });
+          if (started && typeof started.then === "function") {
+            started.then(
+              function () {
+                try {
+                  if (typeof window.__dcsPiLog === "function") {
+                    window.__dcsPiLog("authenticate-ok");
+                  }
+                } catch (eOk) {}
+              },
+              function (errAuth) {
+                try {
+                  if (typeof window.__dcsPiLog === "function") {
+                    window.__dcsPiLog(
+                      "authenticate-fail",
+                      String((errAuth && errAuth.message) || errAuth)
+                    );
+                  }
+                } catch (eFail) {}
+              }
+            );
+          }
         } catch (eAuth) {
           started = Promise.reject(eAuth);
+          try {
+            if (typeof window.__dcsPiLog === "function") {
+              window.__dcsPiLog("authenticate-throw", String(eAuth));
+            }
+          } catch (eTh) {}
         }
         runPiLoginFlow(errEl, btn, started);
       });
