@@ -23,12 +23,19 @@ window.DCS_CONFIG = {
 (function () {
   try {
     var path = String(location.pathname || "").toLowerCase();
+    var host = String(location.hostname || "").toLowerCase();
     var qp = new URLSearchParams(location.search || "");
     var flag = qp.get("piSandbox") || qp.get("sandbox");
     var isTestnetPage =
       /signin-testnet\.html$/i.test(path) || /\/signin-testnet\/?$/i.test(path);
+    /* Hôte Netlify = app Develop Testnet (zasv). Pas appdcs.com (Mainnet). */
+    var isTestnetHost = /damie-crypto-service\.netlify\.app$/i.test(host);
 
-    if (isTestnetPage || localStorage.getItem("dcs_testnet_entry") === "1") {
+    if (
+      isTestnetPage ||
+      isTestnetHost ||
+      localStorage.getItem("dcs_testnet_entry") === "1"
+    ) {
       localStorage.setItem("dcs_testnet_entry", "1");
       sessionStorage.setItem("dcs_testnet_entry", "1");
       localStorage.removeItem("dcs_pi_sandbox");

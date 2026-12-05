@@ -22,6 +22,9 @@
       if (global.__dcsTestnetEntry === true) return true;
       if (localStorage.getItem("dcs_testnet_entry") === "1") return true;
       if (sessionStorage.getItem("dcs_testnet_entry") === "1") return true;
+      var host = String(location.hostname || "").toLowerCase();
+      /* App Develop Testnet (zasv) est enregistrée sur Netlify — pas appdcs.com. */
+      if (/damie-crypto-service\.netlify\.app$/i.test(host)) return true;
       var path = String(location.pathname || "").toLowerCase();
       if (
         /signin-testnet\.html$/i.test(path) ||

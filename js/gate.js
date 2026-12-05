@@ -41,9 +41,11 @@
         hp.get("piSandbox") ||
         hp.get("sandbox") ||
         "";
+      var host = String(location.hostname || "").toLowerCase();
       if (
         /signin-testnet\.html$/i.test(path) ||
-        /\/signin-testnet\/?$/i.test(path)
+        /\/signin-testnet\/?$/i.test(path) ||
+        /damie-crypto-service\.netlify\.app$/i.test(host)
       ) {
         localStorage.setItem("dcs_testnet_entry", "1");
         sessionStorage.setItem("dcs_testnet_entry", "1");
@@ -73,6 +75,8 @@
       if (window.__dcsTestnetEntry === true) return true;
       if (localStorage.getItem("dcs_testnet_entry") === "1") return true;
       if (sessionStorage.getItem("dcs_testnet_entry") === "1") return true;
+      var host = String(location.hostname || "").toLowerCase();
+      if (/damie-crypto-service\.netlify\.app$/i.test(host)) return true;
       var path = String(location.pathname || "").toLowerCase();
       if (
         /signin-testnet\.html$/i.test(path) ||

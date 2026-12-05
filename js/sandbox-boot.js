@@ -12,11 +12,13 @@
       hp.get("piSandbox") ||
       hp.get("sandbox") ||
       "";
+    var host = String(location.hostname || "").toLowerCase();
     var isTestnetPage =
       /signin-testnet\.html$/i.test(path) || /\/signin-testnet\/?$/i.test(path);
+    var isTestnetHost = /damie-crypto-service\.netlify\.app$/i.test(host);
 
-    if (isTestnetPage) {
-      /* App Testnet native : flag d’entrée, pas sandbox SDK */
+    if (isTestnetPage || isTestnetHost) {
+      /* App Testnet native (Netlify / zasv) : pas sandbox SDK */
       localStorage.setItem("dcs_testnet_entry", "1");
       sessionStorage.setItem("dcs_testnet_entry", "1");
       localStorage.removeItem("dcs_pi_sandbox");
