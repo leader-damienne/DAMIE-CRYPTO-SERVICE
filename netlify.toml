@@ -14,14 +14,12 @@
     Content-Type = "text/plain; charset=utf-8"
     Cache-Control = "no-store"
 
-# Testnet zasv : test.appdcs.com sert la clé Testnet sous le même chemin Pi.
-# Apex / www / *.netlify.app gardent validation-key.txt (Mainnet kpjr) inchangé.
-[[redirects]]
-  from = "/validation-key.txt"
-  to = "/validation-key-testnet.txt"
-  status = 200
-  force = true
-  conditions = {Host = ["test.appdcs.com"]}
+# Testnet zasv : Host=redirects n’appliquent pas ici — Edge Function
+# (netlify/edge-functions/validation-key.ts) sert la clé Testnet uniquement
+# quand Host=test.appdcs.com. Apex / www / *.netlify.app → fichier Mainnet.
+[[edge_functions]]
+  path = "/validation-key.txt"
+  function = "validation-key"
 
 # Testnet zasv = test.appdcs.com. Apex/www Mainnet → sous-domaine Testnet.
 # (Netlify non redirigé tant que le DNS custom n’est pas en place.)
