@@ -6226,7 +6226,7 @@
             resolve({
               ok: false,
               error:
-                "Allow n’est pas apparu (12 s). Vérifie : 1) bandeau Testnet jaune/noir, 2) Develop → app Testnet → URL = https://appdcs.com/signin-testnet.html, 3) retape Continuer avec Pi."
+                "Allow n’est pas apparu (12 s). Vérifie : 1) bandeau Testnet jaune/noir, 2) Develop → app Testnet (DCS / Netlify) → signin-testnet.html, 3) retape Continuer avec Pi."
             });
           }, 12000);
         })
@@ -6318,7 +6318,7 @@
         if (!window.__dcsPiReady) {
           showPiLoginError(
             errEl,
-            "Pi.init pas prêt. Attends 2 s puis retape Continuer avec Pi. Si ça continue : Develop → URL app Testnet = https://appdcs.com/signin-testnet.html"
+            "Pi.init pas prêt. Attends 2 s puis retape Continuer avec Pi. Si ça continue : Develop → app Testnet (Netlify) → signin-testnet.html"
           );
           try {
             if (window.DCS && DCS.pi && typeof DCS.pi.init === "function") {
@@ -6625,7 +6625,7 @@
             if (window.__dcsPiReady) return;
             showPiLoginError(
               err,
-              "Pi.init lent ou bloqué. Vérifie Develop → app Testnet → URL = https://appdcs.com/signin-testnet.html puis recharge."
+              "Pi.init lent ou bloqué. Vérifie Develop → app Testnet (Netlify) → signin-testnet.html puis recharge."
             );
           }, 8000);
         }
