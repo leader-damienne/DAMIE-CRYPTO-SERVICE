@@ -8,20 +8,7 @@
     Content-Type = "text/plain; charset=utf-8"
     Cache-Control = "no-store"
 
-# appdcs.com/signin-testnet → hôte Production URL Testnet (zasv) — AVANT rewrite 200
-[[redirects]]
-  from = "/signin-testnet"
-  to = "https://damie-crypto-service.netlify.app/signin-testnet.html"
-  status = 302
-  force = true
-  conditions = {Host = ["appdcs.com", "www.appdcs.com"]}
-
-[[redirects]]
-  from = "/signin-testnet.html"
-  to = "https://damie-crypto-service.netlify.app/signin-testnet.html"
-  status = 302
-  force = true
-  conditions = {Host = ["appdcs.com", "www.appdcs.com"]}
+# Ne PAS rediriger appdcs → Netlify : seul appdcs.com marche dans Pi Browser.
 
 [[redirects]]
   from = "/signin"

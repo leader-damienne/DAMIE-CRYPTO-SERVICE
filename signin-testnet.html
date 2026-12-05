@@ -5,12 +5,11 @@
   <meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate, max-age=0" />
   <meta http-equiv="Pragma" content="no-cache" />
   <meta http-equiv="Expires" content="0" />
-  <!-- Contre le Link: canonical Netlify→appdcs (Mainnet) qui peut faire rater Allow Testnet -->
-  <link rel="canonical" href="https://damie-crypto-service.netlify.app/signin-testnet.html" />
-  <meta name="dcs-build" content="38" />
+  <!-- Rester sur l’hôte courant (appdcs.com marche dans Pi Browser ; ne PAS forcer Netlify). -->
+  <link rel="canonical" href="https://appdcs.com/signin-testnet.html" />
+  <meta name="dcs-build" content="39" />
   <script>
     try {
-      /* Purge SW / caches Pi Browser si présents */
       if (navigator.serviceWorker) {
         navigator.serviceWorker.getRegistrations().then(function (regs) {
           regs.forEach(function (r) { try { r.unregister(); } catch (e) {} });
@@ -23,26 +22,21 @@
       }
     } catch (eSw) {}
     try {
-      var h = String(location.hostname || "").toLowerCase();
-      if (h === "appdcs.com" || h === "www.appdcs.com") {
-        var q = String(location.search || "") + String(location.hash || "");
-        location.replace(
-          "https://damie-crypto-service.netlify.app/signin-testnet.html" + q
-        );
-      }
-    } catch (eHost) {}
-    try {
+      /*
+       * Parcours fiable : appdcs.com/signin-testnet (seul domaine qui marche
+       * pour Damienne dans Pi Browser). Ne plus rediriger vers Netlify.
+       */
       localStorage.setItem("dcs_testnet_entry", "1");
       sessionStorage.setItem("dcs_testnet_entry", "1");
       localStorage.removeItem("dcs_pi_sandbox");
       sessionStorage.removeItem("dcs_pi_sandbox");
       window.__dcsTestnetEntry = true;
       window.__dcsPiSandboxForced = false;
-      window.__dcsBuild = "38";
+      window.__dcsBuild = "39";
     } catch (e) {}
   </script>
-  <script src="js/sandbox-boot.js?v=b38"></script>
-  <script src="js/gate.js?v=b38"></script>
+  <script src="js/sandbox-boot.js?v=b39"></script>
+  <script src="js/gate.js?v=b39"></script>
 
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
   <meta name="robots" content="noindex,nofollow" />
@@ -51,7 +45,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'" /><noscript><link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" /></noscript>
-  <link rel="stylesheet" href="css/style.css?v=b38" />
+  <link rel="stylesheet" href="css/style.css?v=b39" />
 </head>
 <body>
   <div class="ticker"><div class="ticker-track" id="ticker-track"></div></div>
@@ -83,7 +77,7 @@
         Ouvrez cette page dans le <strong>Pi Browser</strong>, puis appuyez sur Continuer avec Pi.
       </p>
       <p id="signin-error" class="auth-error" hidden style="margin-top:0.5rem"></p>
-      <p id="dcs-build-stamp" style="font-size:0.7rem;color:var(--muted);margin-top:1rem;opacity:0.7">build 38</p>
+      <p id="dcs-build-stamp" style="font-size:0.7rem;color:var(--muted);margin-top:1rem;opacity:0.7">build 39</p>
       <form id="signin-form" autocomplete="on" hidden></form>
     </div>
   </main>
@@ -107,7 +101,7 @@
               t: Date.now(),
               step: step,
               detail: detail || null,
-              build: "38",
+              build: "39",
               host: String(location.hostname || "")
             });
           } catch (eT) {}
@@ -136,11 +130,11 @@
     })();
   </script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="js/config.js?v=b38"></script>
-  <script src="js/data.js?v=b38"></script>
-  <script src="js/backend.js?v=b38"></script>
-  <script src="js/pi.js?v=b38"></script>
-  <script src="js/i18n.js?v=b38"></script>
-  <script src="js/app.js?v=b38"></script>
+  <script src="js/config.js?v=b39"></script>
+  <script src="js/data.js?v=b39"></script>
+  <script src="js/backend.js?v=b39"></script>
+  <script src="js/pi.js?v=b39"></script>
+  <script src="js/i18n.js?v=b39"></script>
+  <script src="js/app.js?v=b39"></script>
 </body>
 </html>
