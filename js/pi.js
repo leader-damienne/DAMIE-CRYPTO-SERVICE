@@ -159,6 +159,18 @@
 
   function mapPiClientError(msg) {
     var raw = String(msg || "");
+    if (/pending payment|needs to be handled/i.test(raw)) {
+      return (
+        "Un paiement Pi est encore en attente. Appuyez sur « Débloquer dépôt », " +
+        "attendez la confirmation, puis réessayez Déposer / Retirer."
+      );
+    }
+    if (/Pi API 400|\bstatus code 400\b/i.test(raw)) {
+      return (
+        "Annulation Pi refusée (400). Le paiement en attente n’a pas pu être libéré. " +
+        "Réessayez « Débloquer dépôt » ; si ça continue, redéployez pi-payment."
+      );
+    }
     if (/status code 404|payment_not_found|Pi API 404/i.test(raw)) {
       if (depositNetwork() === "testnet") {
         return (
@@ -331,7 +343,7 @@
 
   function onIncompletePaymentFound(payment) {
     if (!payment || !payment.identifier) {
-      return Promise.resolve();
+      return Promise.resolve({ ok: true, skipped: true });
     }
     var paymentId = payment.identifier;
     var amount = Number(payment.amount) || 0;
@@ -343,47 +355,83 @@
         : "";
 
     function clearStuck() {
-      /* Annule côté Pi pour débloquer « Pending Payment Found » */
-      return callPiBackend("cancel", {
-        paymentId: paymentId,
-        amount: amount,
-        memo: memo,
-        kind: DEPOSIT_PRODUCT.kind,
-        network: network
+      /* Annule côté Pi pour débloquer « Pending Payment Found ».
+       * Essayer le réseau courant puis l’autre (Testnet ↔ Mainnet). */
+      var primary = network === "testnet" ? "testnet" : "mainnet";
+      var secondary = primary === "testnet" ? "mainnet" : "testnet";
+      function cancelOn(net) {
+        return callPiBackend("cancel", {
+          paymentId: paymentId,
+          amount: amount,
+          memo: memo,
+          kind: DEPOSIT_PRODUCT.kind,
+          network: net
+        });
+      }
+      return cancelOn(primary).then(function (res) {
+        if (res && res.ok) return res;
+        return cancelOn(secondary).then(function (res2) {
+          if (res2 && res2.ok) return res2;
+          return {
+            ok: false,
+            error:
+              (res2 && res2.error) ||
+              (res && res.error) ||
+              "Impossible d’annuler le paiement en attente (Pi API)."
+          };
+        });
       });
     }
 
-    /* Ne pas attendre le serveur : sinon Allow ne s’affiche jamais. */
-    callPiBackend("approve", {
-      paymentId: paymentId,
-      amount: amount,
-      memo: memo,
-      kind: DEPOSIT_PRODUCT.kind,
-      network: network
-    })
-      .then(function (apr) {
-        if (!apr || !apr.ok) {
-          return clearStuck();
-        }
-        if (!txid) {
-          /* Approuvé mais pas de tx blockchain → annuler pour libérer la file */
-          return clearStuck();
-        }
-        return callPiBackend("complete", {
-          paymentId: paymentId,
-          txid: txid,
-          amount: amount,
-          kind: DEPOSIT_PRODUCT.kind,
-          network: network
-        }).then(function (done) {
-          if (!done || !done.ok) return clearStuck();
-          return done;
-        });
-      })
-      .catch(function () {
+    /*
+     * Le SDK Pi attend cette Promise : ne pas résoudre trop tôt,
+     * sinon « A pending payment needs to be handled » / Pi API 400.
+     * S’il y a un txid → complete ; sinon → cancel (pas d’approve aveugle).
+     */
+    var work;
+    if (txid) {
+      work = callPiBackend("complete", {
+        paymentId: paymentId,
+        txid: txid,
+        amount: amount,
+        kind: DEPOSIT_PRODUCT.kind,
+        network: network
+      }).then(function (done) {
+        if (done && done.ok) return done;
         return clearStuck();
       });
-    return Promise.resolve();
+    } else {
+      work = clearStuck();
+    }
+    return work.catch(function (err) {
+      return {
+        ok: false,
+        error: (err && err.message) || "Échec traitement paiement en attente."
+      };
+    });
+  }
+
+  /** Débloque un dépôt collé : Allow + cancel du paiement incomplet (await). */
+  function clearPendingDeposit() {
+    return initPi()
+      .then(function () {
+        return authenticate(PI_AUTH_SCOPES.slice());
+      })
+      .then(function () {
+        return { ok: true, cleared: true };
+      })
+      .catch(function (err) {
+        var msg = mapPiClientError((err && err.message) || String(err));
+        if (/pending payment|needs to be handled|Pi API 400/i.test(msg)) {
+          return {
+            ok: false,
+            error:
+              "Paiement Pi encore en attente. Réessayez « Débloquer dépôt ». " +
+              "Si ça échoue : redéployez pi-payment puis réessayez."
+          };
+        }
+        return { ok: false, error: msg };
+      });
   }
 
   /**
@@ -880,6 +928,7 @@
     isPiSandboxFrame: isPiSandboxFrame,
     markTestnetEntry: markTestnetEntry,
     handleIncompletePayment: onIncompletePaymentFound,
+    clearPendingDeposit: clearPendingDeposit,
     callBackend: callPiBackend,
     startEarlyPiAuth: startEarlyPiAuth,
     DEPOSIT_PRODUCT: DEPOSIT_PRODUCT

@@ -637,24 +637,57 @@
       clearBtn.dataset.piBound = "1";
       clearBtn.addEventListener("click", async function (e) {
         e.preventDefault();
-        if (!(DCS.pi && DCS.pi.authenticate)) {
+        if (!(DCS.pi && (DCS.pi.clearPendingDeposit || DCS.pi.authenticate))) {
           setStatus("Module Pi indisponible.", true);
           return;
         }
         clearBtn.disabled = true;
         setStatus("Déblocage : Allow Pi puis annulation du paiement en attente…");
         try {
-          await DCS.pi.authenticate(["username", "payments", "wallet_address"]);
-          setStatus(
-            "Si « Pending Payment » a disparu, réessayez Déposer. Sinon : Débloquer à nouveau."
-          );
-          alert(
-            "Déblocage tenté.\n\nSi Allow s’est ouvert, réessayez Déposer via PiApps.\nSinon utilisez encore « Débloquer dépôt »."
-          );
+          var clearRes;
+          if (typeof DCS.pi.clearPendingDeposit === "function") {
+            clearRes = await Promise.race([
+              DCS.pi.clearPendingDeposit(),
+              new Promise(function (resolve) {
+                setTimeout(function () {
+                  resolve({
+                    ok: false,
+                    error:
+                      "Délai dépassé (45 s) pendant le déblocage. Réessayez « Débloquer dépôt »."
+                  });
+                }, 45000);
+              })
+            ]);
+          } else {
+            await DCS.pi.authenticate(["username", "payments", "wallet_address"]);
+            clearRes = { ok: true };
+          }
+          if (!clearRes || !clearRes.ok) {
+            var clearErr =
+              (clearRes && clearRes.error) ||
+              "Déblocage impossible. Réessayez.";
+            setStatus(clearErr, true);
+            alert(clearErr);
+          } else {
+            setStatus(
+              "Déblocage OK. Réessayez « Déposer via Pi Browser »."
+            );
+            alert(
+              "Déblocage terminé.\n\nRéessayez maintenant « Déposer via Pi Browser ».\nSi l’erreur « pending payment » revient, Débloquer une 2ᵉ fois."
+            );
+          }
         } catch (err) {
-          const msg = (err && err.message) || String(err);
-          setStatus(msg, true);
-          alert(msg);
+          const msg =
+            (err && err.message) ||
+            String(err) ||
+            "Déblocage impossible.";
+          var mapped = msg;
+          if (/pending payment|needs to be handled|Pi API 400/i.test(msg)) {
+            mapped =
+              "Paiement Pi encore bloqué (pending / 400). Réessayez Débloquer ; si besoin redéployez pi-payment.";
+          }
+          setStatus(mapped, true);
+          alert(mapped);
         }
         clearBtn.disabled = false;
       });
@@ -783,19 +816,40 @@
       btn.disabled = true;
       btn.textContent = "Retrait en cours…";
       setStatus("Compte déjà autorisé. Mise à jour de l’identifiant Pi…");
+      function resetWithdrawBtn() {
+        btn.disabled = false;
+        btn.textContent = prevLabel || "Retirer vers mon wallet Pi";
+      }
       try {
         if (authPromise && DCS.pi.sessionFromPiAuth) {
-          const refreshed = await authPromise.then(function (auth) {
-            liveAuth = auth;
-            return DCS.pi.sessionFromPiAuth(auth, {
-              forceNativeAppNetwork: true,
-              forceTestnetUid: true
-            });
-          });
+          const refreshed = await Promise.race([
+            authPromise.then(function (auth) {
+              liveAuth = auth;
+              return DCS.pi.sessionFromPiAuth(auth, {
+                forceNativeAppNetwork: true,
+                forceTestnetUid: true
+              });
+            }),
+            new Promise(function (resolve) {
+              setTimeout(function () {
+                resolve({
+                  ok: false,
+                  error:
+                    "Délai dépassé (45 s) sur l’autorisation Pi. S’il y a un paiement en attente, utilisez « Débloquer dépôt », puis réessayez Retirer."
+                });
+              }, 45000);
+            })
+          ]);
           if (!refreshed || !refreshed.ok) {
-            btn.disabled = false;
-            btn.textContent = prevLabel || "Retirer vers mon wallet Pi";
-            setStatus((refreshed && refreshed.error) || "Identifiant Pi non mis à jour.", true);
+            resetWithdrawBtn();
+            var authFail =
+              (refreshed && refreshed.error) || "Identifiant Pi non mis à jour.";
+            if (/pending payment|needs to be handled|Pi API 400/i.test(authFail)) {
+              authFail =
+                "Paiement Pi en attente : utilisez « Débloquer dépôt », puis réessayez Retirer.";
+            }
+            setStatus(authFail, true);
+            alert(authFail);
             return;
           }
           if (refreshed.piUid || refreshed.accessToken) {
@@ -806,9 +860,15 @@
           }
         }
       } catch (eRefresh) {
-        btn.disabled = false;
-        btn.textContent = prevLabel || "Retirer vers mon wallet Pi";
-        setStatus((eRefresh && eRefresh.message) || "Identifiant Pi non mis à jour.", true);
+        resetWithdrawBtn();
+        var refreshMsg =
+          (eRefresh && eRefresh.message) || "Identifiant Pi non mis à jour.";
+        if (/pending payment|needs to be handled|Pi API 400/i.test(refreshMsg)) {
+          refreshMsg =
+            "Paiement Pi en attente : utilisez « Débloquer dépôt », puis réessayez Retirer.";
+        }
+        setStatus(refreshMsg, true);
+        alert(refreshMsg);
         return;
       }
       setStatus("Retrait Testnet en cours…");
@@ -828,16 +888,16 @@
             setTimeout(function () {
               resolve({
                 ok: false,
-                error: "Délai dépassé sur le retrait. Réessayez Retirer."
+                error:
+                  "Délai dépassé (60 s) sur le retrait. Réessayez Retirer ; si ça bloque encore, Débloquer dépôt d’abord."
               });
-            }, 90000);
+            }, 60000);
           })
         ]);
       } catch (err) {
         res = { ok: false, error: (err && err.message) || String(err) };
       } finally {
-        btn.disabled = false;
-        btn.textContent = prevLabel || "Retirer vers mon wallet Pi";
+        resetWithdrawBtn();
       }
       if (!res || !res.ok) {
         try {
@@ -855,6 +915,9 @@
         if (/missing_scope|wallet_address/i.test(rawErr)) {
           userMsg =
             "Autorisation Pi incomplète. Reconnectez-vous avec Pi, puis réessayez.";
+        } else if (/pending payment|needs to be handled|Pi API 400/i.test(rawErr)) {
+          userMsg =
+            "Paiement Pi en attente : utilisez « Débloquer dépôt », puis réessayez Retirer.";
         } else if (
           /allow_network_mainnet|connu de l’app Production|Allow Mainnet/i.test(
             rawErr
@@ -881,7 +944,9 @@
           )
         ) {
           userMsg = "Retrait refusé. Reconnectez-vous avec Pi, puis réessayez.";
-        } else if (rawErr && rawErr.length < 120 && !/[\[\{]|stage|horizon|A2U/i.test(rawErr)) {
+        } else if (/Délai dépassé/i.test(rawErr)) {
+          userMsg = rawErr;
+        } else if (rawErr && rawErr.length < 160 && !/[\[\{]|stage|horizon|A2U/i.test(rawErr)) {
           userMsg = rawErr;
         }
         setStatus(userMsg, true);
