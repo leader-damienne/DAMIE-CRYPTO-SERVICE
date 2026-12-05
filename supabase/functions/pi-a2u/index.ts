@@ -1,10 +1,12 @@
 // Supabase Edge Function — paiements A2U (App → User) Pi Network
 // Deploy: supabase functions deploy pi-a2u --no-verify-jwt
 // Secrets:
-//   PI_A2U_API_KEY                (Server API Key app Testnet — admin A2U + retrait Testnet)
+//   PI_A2U_API_KEY / PI_A2U_API_KEY_TESTNET / PI_API_KEY_TESTNET
+//       (Server API Key app Testnet — retrait A2U)
+//   PI_API_KEY / PI_A2U_API_KEY_MAINNET
+//       (Server API Key app Mainnet — probe + fallback si uid connu Mainnet)
 //   PI_APP_WALLET_SEED            (seed S… wallet app Testnet)
-//   PI_API_KEY                    (Server API Key app Mainnet — dépôts + retrait Mainnet)
-//   PI_APP_WALLET_SEED_MAINNET    (seed S… wallet app Mainnet — retrait PI universel Mainnet)
+//   PI_APP_WALLET_SEED_MAINNET    (seed S… wallet app Mainnet)
 //   DCS_ADMIN_SECRET              (mot de passe admin A2U)
 // Optionnel: DCS_ADMIN_USERNAMES (liste séparée par virgules de pi_username autorisés)
 
@@ -12,13 +14,50 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 import * as StellarSdk from "npm:@stellar/stellar-sdk@13.3.0";
 
 const PI_API_BASE = Deno.env.get("PI_API_BASE") || "https://api.minepi.com";
-/* Clé Server API Testnet/Sandbox — OBLIGATOIRE pour A2U + retrait (jamais fallback Mainnet). */
-const PI_A2U_KEY = String(Deno.env.get("PI_A2U_API_KEY") || "").trim();
-const HAS_DEDICATED_A2U_KEY = !!PI_A2U_KEY;
-/* Clé Server Production/Mainnet (probe diagnostic seulement — pas pour payer en Mainnet). */
-const PI_MAINNET_KEY = String(Deno.env.get("PI_API_KEY") || "").trim();
-/* Alias historique : opérations Testnet = PI_A2U_KEY uniquement (jamais Mainnet) */
+
+function normalizeServerApiKey(raw: string) {
+  let key = String(raw || "").trim();
+  if (/^["'].*["']$/.test(key)) key = key.slice(1, -1).trim();
+  if (/^Key\s+/i.test(key)) key = key.replace(/^Key\s+/i, "").trim();
+  return key;
+}
+
+type NamedApiKey = { name: string; key: string; role: "testnet" | "mainnet" };
+
+function readNamedKey(name: string, role: "testnet" | "mainnet"): NamedApiKey | null {
+  const key = normalizeServerApiKey(Deno.env.get(name) || "");
+  return key ? { name, key, role } : null;
+}
+
+/** Ordre : Testnet d’abord (A2U), puis Mainnet (diagnostic / fallback create). */
+function collectApiKeys(): NamedApiKey[] {
+  const preferred = [
+    readNamedKey("PI_A2U_API_KEY", "testnet"),
+    readNamedKey("PI_A2U_API_KEY_TESTNET", "testnet"),
+    readNamedKey("PI_API_KEY_TESTNET", "testnet"),
+    readNamedKey("PI_API_KEY", "mainnet"),
+    readNamedKey("PI_A2U_API_KEY_MAINNET", "mainnet"),
+  ].filter(Boolean) as NamedApiKey[];
+  const out: NamedApiKey[] = [];
+  const seen: Record<string, true> = {};
+  for (let i = 0; i < preferred.length; i++) {
+    const item = preferred[i];
+    if (seen[item.key]) continue;
+    seen[item.key] = true;
+    out.push(item);
+  }
+  return out;
+}
+
+const API_KEYS = collectApiKeys();
+const TESTNET_KEYS = API_KEYS.filter((k) => k.role === "testnet");
+const MAINNET_KEYS = API_KEYS.filter((k) => k.role === "mainnet");
+const PI_A2U_KEY = (TESTNET_KEYS[0] || API_KEYS[0] || { key: "" }).key;
+const HAS_DEDICATED_A2U_KEY = TESTNET_KEYS.length > 0;
+const PI_MAINNET_KEY = (MAINNET_KEYS[0] || { key: "" }).key;
+/* Alias historique : opérations Testnet = 1ʳᵉ clé Testnet */
 const PI_API_KEY = PI_A2U_KEY;
+const CONFIGURED_KEY_NAMES = API_KEYS.map((k) => k.name);
 
 function serializeDetail(value: unknown): string | null {
   if (value == null || value === "") return null;
@@ -76,107 +115,187 @@ async function verifyPiAccessToken(accessToken: string) {
 }
 
 /**
- * Si A2U Testnet dit user_not_found : sonder la clé Mainnet (sans laisser de paiement).
- * - feature_not_available / create OK → l’uid appartient à l’app Production (Allow Mainnet)
- * - user_not_found aussi → uid inconnu des deux apps
+ * Sonde les clés configurées (noms seulement, jamais les valeurs).
+ * create OK / feature_not_available → l’uid est connu de cette app.
  */
-async function probeUidAgainstMainnetKey(
+async function probeUidAgainstKeys(
   uid: string,
-  amount: number
+  amount: number,
+  skipKey?: string
 ): Promise<{
-  verdict: "allow_is_mainnet" | "unknown_both" | "no_mainnet_key" | "other";
+  verdict: "allow_is_mainnet" | "known_testnet" | "unknown_both" | "no_mainnet_key" | "other";
+  matchedKeyName: string | null;
   detail: string;
 }> {
-  const mainKey = PI_MAINNET_KEY;
-  if (!mainKey || mainKey === PI_A2U_KEY) {
+  const candidates = API_KEYS.filter((k) => k.key && k.key !== skipKey);
+  if (!candidates.length) {
     return {
       verdict: "no_mainnet_key",
-      detail: "PI_API_KEY Mainnet absente ou identique à PI_A2U_API_KEY — probe impossible.",
+      matchedKeyName: null,
+      detail: "Aucune autre clé serveur configurée pour la sonde.",
     };
   }
-  try {
-    const created = (await piFetch(
-      "/payments",
-      "POST",
-      {
-        payment: {
-          amount: normalizePiAmount(Math.min(amount, 0.0000001)),
-          memo: "DCS probe net",
-          metadata: { kind: "probe_network", app: "DCS" },
-          uid,
+  const attempts: Array<Record<string, unknown>> = [];
+  for (let i = 0; i < candidates.length; i++) {
+    const cand = candidates[i];
+    try {
+      const created = (await piFetch(
+        "/payments",
+        "POST",
+        {
+          payment: {
+            amount: normalizePiAmount(Math.min(amount, 0.0000001)),
+            memo: "DCS probe net",
+            metadata: { kind: "probe_network", app: "DCS" },
+            uid,
+          },
         },
-      },
-      mainKey
-    )) as PaymentDTO;
-    const pid = created.identifier;
-    if (pid) {
-      try {
-        await piFetch(`/payments/${pid}/cancel`, "POST", undefined, mainKey);
-      } catch {
-        /* best-effort */
+        cand.key
+      )) as PaymentDTO;
+      const pid = created.identifier;
+      if (pid) {
+        try {
+          await piFetch(`/payments/${pid}/cancel`, "POST", undefined, cand.key);
+        } catch {
+          /* best-effort */
+        }
+      }
+      return {
+        verdict: cand.role === "mainnet" ? "allow_is_mainnet" : "known_testnet",
+        matchedKeyName: cand.name,
+        detail: serializeDetail({
+          probe: "create_ok_then_cancel",
+          keyName: cand.name,
+          role: cand.role,
+          paymentNetwork: created.network,
+          paymentId: pid,
+        }) || cand.name,
+      };
+    } catch (probeErr) {
+      const raw = probeErr instanceof Error ? probeErr.message : String(probeErr);
+      const payload =
+        probeErr && typeof probeErr === "object" && "payload" in probeErr
+          ? (probeErr as { payload?: unknown }).payload
+          : undefined;
+      attempts.push({ keyName: cand.name, role: cand.role, error: raw });
+      if (/feature is not available|feature_not_available/i.test(raw)) {
+        return {
+          verdict: cand.role === "mainnet" ? "allow_is_mainnet" : "known_testnet",
+          matchedKeyName: cand.name,
+          detail: serializeDetail({
+            probe: "feature_not_available",
+            keyName: cand.name,
+            role: cand.role,
+            error: raw,
+            body: payload,
+          }) || raw,
+        };
+      }
+      if (!/user_not_found|was not found/i.test(raw)) {
+        return {
+          verdict: "other",
+          matchedKeyName: cand.name,
+          detail: serializeDetail({
+            probe: "other",
+            keyName: cand.name,
+            role: cand.role,
+            error: raw,
+            body: payload,
+            attempts,
+          }) || raw,
+        };
       }
     }
-    return {
-      verdict: "allow_is_mainnet",
-      detail: serializeDetail({
-        probe: "mainnet_create_ok_then_cancel",
-        paymentNetwork: created.network,
-        paymentId: pid,
-      }) || "mainnet_create_ok",
-    };
-  } catch (probeErr) {
-    const raw = probeErr instanceof Error ? probeErr.message : String(probeErr);
-    const payload =
-      probeErr && typeof probeErr === "object" && "payload" in probeErr
-        ? (probeErr as { payload?: unknown }).payload
-        : undefined;
-    if (/feature is not available|feature_not_available/i.test(raw)) {
-      return {
-        verdict: "allow_is_mainnet",
-        detail: serializeDetail({
-          probe: "mainnet_feature_not_available",
-          error: raw,
-          body: payload,
-        }) || raw,
-      };
-    }
-    if (/user_not_found|was not found/i.test(raw)) {
-      return {
-        verdict: "unknown_both",
-        detail: serializeDetail({
-          probe: "mainnet_also_user_not_found",
-          error: raw,
-          body: payload,
-        }) || raw,
-      };
-    }
-    return {
-      verdict: "other",
-      detail: serializeDetail({
-        probe: "mainnet_other",
-        error: raw,
-        body: payload,
-      }) || raw,
-    };
   }
+  return {
+    verdict: "unknown_both",
+    matchedKeyName: null,
+    detail: serializeDetail({
+      probe: "all_keys_user_not_found",
+      configuredKeyNames: CONFIGURED_KEY_NAMES,
+      attempts,
+    }) || "all_keys_user_not_found",
+  };
 }
 
-function userNotFoundMessage(verdict: string, triedUid: string) {
+async function probeUidAgainstMainnetKey(uid: string, amount: number) {
+  return probeUidAgainstKeys(uid, amount, PI_A2U_KEY);
+}
+
+/**
+ * Crée un paiement A2U en essayant chaque clé configurée jusqu’à succès.
+ * Renvoie matchedKeyName (nom du secret) — jamais la valeur.
+ */
+async function createA2uPaymentTryingKeys(
+  paymentBody: Record<string, unknown>
+): Promise<{ created: PaymentDTO; matchedKeyName: string; matchedKey: string; role: "testnet" | "mainnet" }> {
+  if (!API_KEYS.length) {
+    throw new Error("Aucune clé serveur Pi configurée (PI_A2U_API_KEY / PI_API_KEY).");
+  }
+  const attempts: Array<Record<string, unknown>> = [];
+  let lastErr: unknown = null;
+  for (let i = 0; i < API_KEYS.length; i++) {
+    const cand = API_KEYS[i];
+    try {
+      const created = (await createA2uPayment(
+        paymentBody,
+        cand.key
+      )) as PaymentDTO;
+      return {
+        created,
+        matchedKeyName: cand.name,
+        matchedKey: cand.key,
+        role: cand.role,
+      };
+    } catch (err) {
+      lastErr = err;
+      const raw = err instanceof Error ? err.message : String(err);
+      attempts.push({ keyName: cand.name, role: cand.role, error: raw });
+      if (!/user_not_found|was not found/i.test(raw)) {
+        throw err;
+      }
+    }
+  }
+  const err = (lastErr instanceof Error ? lastErr : new Error(String(lastErr))) as Error & {
+    payload?: Record<string, unknown>;
+    keyAttempts?: Array<Record<string, unknown>>;
+  };
+  err.keyAttempts = attempts;
+  throw err;
+}
+
+function userNotFoundMessage(
+  verdict: string,
+  triedUid: string,
+  matchedKeyName?: string | null
+) {
   const short = triedUid ? triedUid.slice(0, 8) + "…" : "?";
   if (verdict === "allow_is_mainnet") {
     return (
       "Preuve code : l’uid du Allow (" +
       short +
-      ") est connu de l’app Production/Mainnet, pas de l’A2U Testnet. " +
+      ") est connu de l’app Production/Mainnet" +
+      (matchedKeyName ? " (secret " + matchedKeyName + ")" : "") +
+      ", pas de l’A2U Testnet. " +
       "Ouvrez l’app Testnet dans Develop (bandeau jaune/noir), pas PiApps Mainnet → Allow → Retirer."
+    );
+  }
+  if (verdict === "known_testnet") {
+    return (
+      "L’uid (" +
+      short +
+      ") est reconnu par le secret " +
+      (matchedKeyName || "Testnet") +
+      " mais la 1ʳᵉ tentative a échoué — réessayez Retirer."
     );
   }
   if (verdict === "unknown_both") {
     return (
       "L’uid du Allow (" +
       short +
-      ") est inconnu de l’app Testnet et de l’app Mainnet (clé serveur). " +
-      "Allow et A2U ne pointent pas vers la même app Develop."
+      ") est inconnu de toutes les clés serveur configurées (" +
+      (CONFIGURED_KEY_NAMES.join(", ") || "aucune") +
+      "). Allow et A2U ne pointent pas vers la même app Develop."
     );
   }
   return (
@@ -844,18 +963,21 @@ Deno.serve(async (req) => {
         }
       }
 
-      const withdrawApiKey = PI_A2U_KEY;
+      let withdrawApiKey = PI_A2U_KEY;
+      let matchedKeyName = (TESTNET_KEYS[0] || API_KEYS[0] || { name: "" }).name;
       const withdrawSeed = WALLET_SEED;
       const seedLabel = "PI_APP_WALLET_SEED";
 
-      if (!withdrawApiKey) {
+      if (!API_KEYS.length) {
         return json(
           {
             ok: false,
-            error: "Config serveur A2U incomplète (clé API absente côté Edge).",
+            error:
+              "Config serveur A2U incomplète (aucune clé : PI_A2U_API_KEY / PI_A2U_API_KEY_TESTNET / PI_API_KEY).",
             network: "testnet",
             countsTowardFiveWallets: false,
             code: "missing_a2u_key",
+            configuredKeyNames: CONFIGURED_KEY_NAMES,
           },
           400
         );
@@ -934,12 +1056,19 @@ Deno.serve(async (req) => {
 
       let created: PaymentDTO;
       try {
-        created = await createA2uPayment(paymentBody, withdrawApiKey);
+        const paid = await createA2uPaymentTryingKeys(paymentBody);
+        created = paid.created;
+        withdrawApiKey = paid.matchedKey;
+        matchedKeyName = paid.matchedKeyName;
       } catch (createErr) {
         const raw = createErr instanceof Error ? createErr.message : String(createErr);
         const detail =
           createErr && typeof createErr === "object" && "payload" in createErr
             ? (createErr as { payload?: Record<string, unknown> }).payload
+            : undefined;
+        const keyAttempts =
+          createErr && typeof createErr === "object" && "keyAttempts" in createErr
+            ? (createErr as { keyAttempts?: Array<Record<string, unknown>> }).keyAttempts
             : undefined;
         if (/missing_scope|wallet_address/i.test(raw)) {
           return json(
@@ -948,6 +1077,7 @@ Deno.serve(async (req) => {
               error: MISSING_SCOPE_FR,
               code: "missing_wallet_address_scope",
               detail: serializeDetail(detail),
+              configuredKeyNames: CONFIGURED_KEY_NAMES,
               network: "testnet",
               countsTowardFiveWallets: false,
             },
@@ -964,6 +1094,7 @@ Deno.serve(async (req) => {
               clearedIncomplete,
               seedOnTestnet: seedProbe ? seedProbe.onTestnet : null,
               seedOnMainnet: seedProbe ? seedProbe.onMainnet : null,
+              configuredKeyNames: CONFIGURED_KEY_NAMES,
               network: "testnet",
               countsTowardFiveWallets: false,
             },
@@ -985,11 +1116,15 @@ Deno.serve(async (req) => {
           );
         }
         if (/user_not_found|was not found/i.test(raw)) {
-          const probe = await probeUidAgainstMainnetKey(recipientUid, amount);
+          const probe = await probeUidAgainstKeys(recipientUid, amount);
           return json(
             {
               ok: false,
-              error: userNotFoundMessage(probe.verdict, recipientUid),
+              error: userNotFoundMessage(
+                probe.verdict,
+                recipientUid,
+                probe.matchedKeyName
+              ),
               code:
                 probe.verdict === "allow_is_mainnet"
                   ? "allow_network_mainnet"
@@ -999,9 +1134,12 @@ Deno.serve(async (req) => {
               uidSource,
               storedTestnetUid: storedTestnetUid || null,
               probeVerdict: probe.verdict,
+              matchedKeyName: probe.matchedKeyName,
+              configuredKeyNames: CONFIGURED_KEY_NAMES,
               detail: serializeDetail({
-                testnetCreate: { error: raw, body: detail },
-                mainnetProbe: probe,
+                createAttempts: keyAttempts,
+                create: { error: raw, body: detail },
+                keyProbe: probe,
               }),
               network: "testnet",
               countsTowardFiveWallets: false,
@@ -1031,6 +1169,8 @@ Deno.serve(async (req) => {
             code: "payment_created_on_mainnet",
             paymentId,
             paymentNetwork: created.network,
+            matchedKeyName,
+            configuredKeyNames: CONFIGURED_KEY_NAMES,
             walletPublicKey: seedProbe ? seedProbe.publicKey : null,
             network: "testnet",
             countsTowardFiveWallets: false,
@@ -1242,6 +1382,8 @@ Deno.serve(async (req) => {
         recipientUsername: username || null,
         network: created.network,
         withdrawNetwork: "testnet",
+        matchedKeyName,
+        configuredKeyNames: CONFIGURED_KEY_NAMES,
         debit,
         countsTowardFiveWallets,
         note:
@@ -1299,7 +1441,7 @@ Deno.serve(async (req) => {
       return json({
         ok: true,
         action: "status",
-        hasApiKey: !!PI_API_KEY,
+        hasApiKey: !!PI_API_KEY || API_KEYS.length > 0,
         hasWalletSeed: keypairOk,
         walletPublicKey: pub || null,
         seedOnTestnet: seedProbe ? seedProbe.onTestnet : null,
@@ -1308,6 +1450,9 @@ Deno.serve(async (req) => {
         adminUsersRestricted: ADMIN_USERS.length > 0,
         networkHint: "testnet",
         usingDedicatedA2uKey: HAS_DEDICATED_A2U_KEY,
+        configuredKeyNames: CONFIGURED_KEY_NAMES,
+        testnetKeyNames: TESTNET_KEYS.map((k) => k.name),
+        mainnetKeyNames: MAINNET_KEYS.map((k) => k.name),
         schemaReady,
         testnetProfiles,
         schemaError,

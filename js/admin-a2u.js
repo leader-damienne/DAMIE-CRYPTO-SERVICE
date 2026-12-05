@@ -294,10 +294,14 @@
             document.getElementById("a2u-status").textContent = res.error;
             return;
           }
+          var keyNames = Array.isArray(res.configuredKeyNames)
+            ? res.configuredKeyNames.join(", ")
+            : "";
           var line =
             "API key: " +
             (res.hasApiKey ? "OK" : "MANQUANTE") +
-            (res.usingDedicatedA2uKey ? " (PI_A2U_API_KEY)" : " (fallback PI_API_KEY ⚠)") +
+            (res.usingDedicatedA2uKey ? " (Testnet OK)" : " (pas de clé Testnet ⚠)") +
+            (keyNames ? " [" + keyNames + "]" : "") +
             " · Seed: " +
             (res.hasWalletSeed ? "OK" : "MANQUANT") +
             (res.walletPublicKey ? " · G… " + res.walletPublicKey.slice(0, 8) + "…" : "") +
