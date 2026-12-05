@@ -28,7 +28,7 @@
     }
   } catch (e) {}
 
-  /* Persister piSandbox dès l’entrée (avant tout redirect) */
+  /* Persister entrée Testnet / sandbox dès l’entrée (avant tout redirect) */
   function captureSandboxFlag() {
     try {
       var qp = new URLSearchParams(location.search || "");
@@ -45,7 +45,13 @@
         /signin-testnet\.html$/i.test(path) ||
         /\/signin-testnet\/?$/i.test(path)
       ) {
-        flag = "1";
+        localStorage.setItem("dcs_testnet_entry", "1");
+        sessionStorage.setItem("dcs_testnet_entry", "1");
+        localStorage.removeItem("dcs_pi_sandbox");
+        sessionStorage.removeItem("dcs_pi_sandbox");
+        window.__dcsTestnetEntry = true;
+        window.__dcsPiSandboxForced = false;
+        return false;
       }
       if (flag === "1" || flag === "true") {
         localStorage.setItem("dcs_pi_sandbox", "1");
@@ -62,15 +68,32 @@
   }
   captureSandboxFlag();
 
+  function testnetEntryActive() {
+    try {
+      if (window.__dcsTestnetEntry === true) return true;
+      if (localStorage.getItem("dcs_testnet_entry") === "1") return true;
+      if (sessionStorage.getItem("dcs_testnet_entry") === "1") return true;
+      var path = String(location.pathname || "").toLowerCase();
+      if (
+        /signin-testnet\.html$/i.test(path) ||
+        /\/signin-testnet\/?$/i.test(path)
+      ) {
+        return true;
+      }
+    } catch (e) {}
+    return false;
+  }
+
   function sandboxActive() {
     try {
+      if (testnetEntryActive()) return false;
       if (localStorage.getItem("dcs_pi_sandbox") === "1") return true;
       if (sessionStorage.getItem("dcs_pi_sandbox") === "1") return true;
     } catch (e) {}
     return false;
   }
 
-  /** Construit une URL signin. Sandbox = DCS_CONFIG / localStorage — pas de ?piSandbox forcé. */
+  /** Construit une URL signin. Entrée Testnet Develop → signin-testnet.html. */
   function buildSigninUrl(nextPage) {
     var qs = new URLSearchParams();
     if (nextPage) qs.set("next", nextPage);
@@ -82,7 +105,10 @@
         if (v != null && v !== "" && !qs.has(k)) qs.set(k, v);
       });
     } catch (eQ) {}
-    var base = sandboxActive() ? "signin-testnet.html" : "signin.html";
+    var base =
+      testnetEntryActive() || sandboxActive()
+        ? "signin-testnet.html"
+        : "signin.html";
     var s = qs.toString();
     return s ? base + "?" + s : base;
   }

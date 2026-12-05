@@ -10,21 +10,35 @@ window.DCS_CONFIG = {
    * Dans Developer Portal → Production URL : une de ces URLs (idéalement appdcs.com).
    */
   piNetBaseUrl: "https://damiecryptoservi2345.pinet.com/",
-  /* true = mode SDK sandbox/Testnet pour Allow → pi_uid_testnet.
-   * A2U Testnet : ouvrir l’app Testnet (bandeau jaune/noir), pas PiApps Mainnet.
-   * Override : ?piSandbox=0|1 ou signin-testnet.html
+  /* true = Pi.init({ sandbox:true }) (sandbox.minepi.com) — PAS l’app Testnet Develop.
+   * A2U Testnet : signin-testnet.html → réseau natif de l’app (sandbox:false).
+   * Override : ?piSandbox=0|1
    */
   piSandbox: true,
   /* true = auth Pi + dépôt Pi SDK ; mode listing Ecosystem */
   piEcosystemMode: true
 };
 
-/* Sandbox dès le boot : config prod + Pi Browser, sans URL spéciale */
+/* Sandbox / entrée Testnet dès le boot */
 (function () {
   try {
     var path = String(location.pathname || "").toLowerCase();
     var qp = new URLSearchParams(location.search || "");
     var flag = qp.get("piSandbox") || qp.get("sandbox");
+    var isTestnetPage =
+      /signin-testnet\.html$/i.test(path) || /\/signin-testnet\/?$/i.test(path);
+
+    if (isTestnetPage || localStorage.getItem("dcs_testnet_entry") === "1") {
+      localStorage.setItem("dcs_testnet_entry", "1");
+      sessionStorage.setItem("dcs_testnet_entry", "1");
+      localStorage.removeItem("dcs_pi_sandbox");
+      sessionStorage.removeItem("dcs_pi_sandbox");
+      window.__dcsTestnetEntry = true;
+      window.__dcsPiSandboxForced = false;
+      window.DCS_CONFIG.piSandbox = false;
+      return;
+    }
+
     if (flag === "0" || flag === "false") {
       localStorage.removeItem("dcs_pi_sandbox");
       sessionStorage.removeItem("dcs_pi_sandbox");
@@ -34,8 +48,6 @@ window.DCS_CONFIG = {
     if (
       flag === "1" ||
       flag === "true" ||
-      /signin-testnet\.html$/i.test(path) ||
-      /\/signin-testnet\/?$/i.test(path) ||
       localStorage.getItem("dcs_pi_sandbox") === "1" ||
       sessionStorage.getItem("dcs_pi_sandbox") === "1" ||
       window.__dcsPiSandboxForced === true ||
