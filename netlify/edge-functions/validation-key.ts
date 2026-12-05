@@ -1,14 +1,19 @@
 import type { Config, Context } from "@netlify/edge-functions";
 
 /**
- * Pi domain ownership: only test.appdcs.com serves the Testnet (zasv) key
- * at /validation-key.txt. Apex / www / *.netlify.app keep Mainnet (kpjr)
- * via the static validation-key.txt (context.next).
+ * Pi domain ownership at /validation-key.txt:
+ * - Testnet (zasv): test.appdcs.com and *.netlify.app (Pi portal still
+ *   checks damie-crypto-service.netlify.app)
+ * - Mainnet (kpjr): appdcs.com / www.appdcs.com via static validation-key.txt
  */
+function servesTestnetKey(host: string): boolean {
+  return host === "test.appdcs.com" || host.endsWith(".netlify.app");
+}
+
 export default async (request: Request, context: Context) => {
   const host = (request.headers.get("host") || "").split(":")[0].toLowerCase();
 
-  if (host === "test.appdcs.com") {
+  if (servesTestnetKey(host)) {
     const upstream = await fetch(
       new URL("/validation-key-testnet.txt", request.url)
     );
