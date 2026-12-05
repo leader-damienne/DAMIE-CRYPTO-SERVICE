@@ -50,9 +50,10 @@
       if (sessionStorage.getItem("dcs_testnet_entry") === "1") return true;
       if (isPiSandboxFrame()) return true;
       var host = String(location.hostname || "").toLowerCase();
-      /* Hôtess Testnet : Netlify legacy, test.appdcs.com, ou page signin-testnet. */
+      /* Hôtess Testnet : test.appdcs.com (plan B), Netlify miroir, page signin-testnet. */
+      if (host === "test.appdcs.com" || host === "testnet.appdcs.com") return true;
+      if (/^test(\.|-)/i.test(host)) return true;
       if (/damie-crypto-service\.netlify\.app$/i.test(host)) return true;
-      if (host === "test.appdcs.com" || /^test(\.|-)/i.test(host)) return true;
       var path = String(location.pathname || "").toLowerCase();
       if (
         /signin-testnet\.html$/i.test(path) ||

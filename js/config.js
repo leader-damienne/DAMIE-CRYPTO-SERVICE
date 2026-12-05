@@ -29,13 +29,14 @@ window.DCS_CONFIG = {
     var isTestnetPage =
       /signin-testnet\.html$/i.test(path) || /\/signin-testnet\/?$/i.test(path);
     /*
-     * Entrée Testnet : page signin-testnet sur hôte Netlify (zasv) —
-     * pas appdcs.com (Mainnet kpjr). Sous-domaine test.* si présent.
+     * Entrée Testnet zasv : test.appdcs.com (plan B) / Netlify miroir —
+     * jamais appdcs.com apex (Mainnet kpjr).
      */
     var isTestnetHost =
-      /damie-crypto-service\.netlify\.app$/i.test(host) ||
+      host === "test.appdcs.com" ||
+      host === "testnet.appdcs.com" ||
       /^test(\.|-)/i.test(host) ||
-      host === "test.appdcs.com";
+      /damie-crypto-service\.netlify\.app$/i.test(host);
     var inSandbox = false;
     try {
       if (/sandbox\.minepi\.com$/i.test(host)) inSandbox = true;

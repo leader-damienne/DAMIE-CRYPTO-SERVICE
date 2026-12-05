@@ -45,6 +45,9 @@
       if (
         /signin-testnet\.html$/i.test(path) ||
         /\/signin-testnet\/?$/i.test(path) ||
+        host === "test.appdcs.com" ||
+        host === "testnet.appdcs.com" ||
+        /^test(\.|-)/i.test(host) ||
         /damie-crypto-service\.netlify\.app$/i.test(host)
       ) {
         localStorage.setItem("dcs_testnet_entry", "1");
@@ -76,7 +79,14 @@
       if (localStorage.getItem("dcs_testnet_entry") === "1") return true;
       if (sessionStorage.getItem("dcs_testnet_entry") === "1") return true;
       var host = String(location.hostname || "").toLowerCase();
-      if (/damie-crypto-service\.netlify\.app$/i.test(host)) return true;
+      if (
+        host === "test.appdcs.com" ||
+        host === "testnet.appdcs.com" ||
+        /^test(\.|-)/i.test(host) ||
+        /damie-crypto-service\.netlify\.app$/i.test(host)
+      ) {
+        return true;
+      }
       var path = String(location.pathname || "").toLowerCase();
       if (
         /signin-testnet\.html$/i.test(path) ||

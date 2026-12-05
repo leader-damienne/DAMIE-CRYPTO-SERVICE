@@ -5,20 +5,34 @@
   <meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate, max-age=0" />
   <meta http-equiv="Pragma" content="no-cache" />
   <meta http-equiv="Expires" content="0" />
-  <!-- zasv Testnet = hôte Netlify (PAS appdcs/Mainnet). Canonical dynamique ci-dessous. -->
-  <link id="dcs-canonical" rel="canonical" href="https://damie-crypto-service.netlify.app/signin-testnet.html" />
-  <meta name="dcs-build" content="40" />
+  <!-- zasv Testnet = test.appdcs.com (PAS appdcs Mainnet, PAS netlify.app seul). -->
+  <link id="dcs-canonical" rel="canonical" href="https://test.appdcs.com/signin-testnet.html" />
+  <meta name="dcs-build" content="41" />
   <script>
     (function () {
       try {
-        /* Forcer l’identité d’hôte AVANT Pi.init (Netlify Edge injecte sinon canonical→appdcs). */
-        var path = String(location.pathname || "/signin-testnet.html");
-        if (!/signin-testnet/i.test(path)) path = "/signin-testnet.html";
-        var selfUrl = location.origin + path.replace(/\/$/, "") + (/\.html$/i.test(path) ? "" : ".html");
-        if (!/\.html$/i.test(selfUrl) && /signin-testnet\/?$/i.test(path)) {
-          selfUrl = location.origin + "/signin-testnet.html";
+        var h = String(location.hostname || "").toLowerCase();
+        var q = String(location.search || "") + String(location.hash || "");
+        var testnetHome = "https://test.appdcs.com/signin-testnet.html";
+        var onTestHost =
+          h === "test.appdcs.com" ||
+          h === "testnet.appdcs.com" ||
+          /^test(\.|-)/i.test(h);
+
+        /*
+         * Plan B : Allow Testnet sur test.appdcs.com.
+         * Apex Mainnet → sous-domaine Testnet. Netlify reste accessible
+         * tant que le DNS test.appdcs.com n’est pas créé.
+         */
+        if (h === "appdcs.com" || h === "www.appdcs.com") {
+          location.replace(testnetHome + q);
+          return;
         }
-        selfUrl = location.origin + "/signin-testnet.html";
+
+        /* Canonical : sur test.* → self ; sinon annoncer test.appdcs.com. */
+        var selfUrl = onTestHost
+          ? location.origin + "/signin-testnet.html"
+          : testnetHome;
         var link = document.getElementById("dcs-canonical");
         if (!link) {
           link = document.createElement("link");
@@ -27,19 +41,6 @@
           (document.head || document.documentElement).appendChild(link);
         }
         link.setAttribute("href", selfUrl);
-
-        /*
-         * appdcs.com = Mainnet kpjr. Pour Testnet zasv, basculer sur Netlify
-         * (Production URL Testnet), sans rester sur le hostname Mainnet.
-         */
-        var h = String(location.hostname || "").toLowerCase();
-        if (h === "appdcs.com" || h === "www.appdcs.com") {
-          var q = String(location.search || "") + String(location.hash || "");
-          location.replace(
-            "https://damie-crypto-service.netlify.app/signin-testnet.html" + q
-          );
-          return;
-        }
       } catch (eCanon) {}
       try {
         if (navigator.serviceWorker) {
@@ -60,12 +61,12 @@
         sessionStorage.removeItem("dcs_pi_sandbox");
         window.__dcsTestnetEntry = true;
         window.__dcsPiSandboxForced = false;
-        window.__dcsBuild = "40";
+        window.__dcsBuild = "41";
       } catch (e) {}
     })();
   </script>
-  <script src="js/sandbox-boot.js?v=b40"></script>
-  <script src="js/gate.js?v=b40"></script>
+  <script src="js/sandbox-boot.js?v=b41"></script>
+  <script src="js/gate.js?v=b41"></script>
 
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
   <meta name="robots" content="noindex,nofollow" />
@@ -74,7 +75,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'" /><noscript><link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" /></noscript>
-  <link rel="stylesheet" href="css/style.css?v=b40" />
+  <link rel="stylesheet" href="css/style.css?v=b41" />
 </head>
 <body>
   <div class="ticker"><div class="ticker-track" id="ticker-track"></div></div>
@@ -106,7 +107,7 @@
         Ouvrez cette page dans le <strong>Pi Browser</strong>, puis appuyez sur Continuer avec Pi.
       </p>
       <p id="signin-error" class="auth-error" hidden style="margin-top:0.5rem"></p>
-      <p id="dcs-build-stamp" style="font-size:0.7rem;color:var(--muted);margin-top:1rem;opacity:0.7">build 40</p>
+      <p id="dcs-build-stamp" style="font-size:0.7rem;color:var(--muted);margin-top:1rem;opacity:0.7">build 41</p>
       <form id="signin-form" autocomplete="on" hidden></form>
     </div>
   </main>
@@ -130,11 +131,10 @@
               t: Date.now(),
               step: step,
               detail: detail || null,
-              build: "40",
+              build: "41",
               host: String(location.hostname || "")
             });
           } catch (eT) {}
-          /* Beacon diagnostic serveur (sans secrets / tokens) */
           try {
             if (
               step === "boot" ||
@@ -142,7 +142,8 @@
               step === "init-ok" ||
               step === "init-fail" ||
               step === "authenticate-call" ||
-              step === "authenticate-fail"
+              step === "authenticate-fail" ||
+              step === "auth-timeout"
             ) {
               var base =
                 (window.DCS_CONFIG && window.DCS_CONFIG.supabaseUrl) ||
@@ -161,7 +162,8 @@
                     : undefined,
                   href: detail.href
                     ? String(detail.href).slice(0, 120)
-                    : undefined
+                    : undefined,
+                  ms: detail.ms
                 };
               } else if (detail != null) {
                 safeDetail = String(detail).slice(0, 120);
@@ -178,7 +180,7 @@
                   step: step,
                   host: String(location.hostname || ""),
                   href: String(location.href || "").slice(0, 180),
-                  build: "40",
+                  build: "41",
                   detail: safeDetail
                 }),
                 keepalive: true
@@ -215,11 +217,11 @@
     })();
   </script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="js/config.js?v=b40"></script>
-  <script src="js/data.js?v=b40"></script>
-  <script src="js/backend.js?v=b40"></script>
-  <script src="js/pi.js?v=b40"></script>
-  <script src="js/i18n.js?v=b40"></script>
-  <script src="js/app.js?v=b40"></script>
+  <script src="js/config.js?v=b41"></script>
+  <script src="js/data.js?v=b41"></script>
+  <script src="js/backend.js?v=b41"></script>
+  <script src="js/pi.js?v=b41"></script>
+  <script src="js/i18n.js?v=b41"></script>
+  <script src="js/app.js?v=b41"></script>
 </body>
 </html>
