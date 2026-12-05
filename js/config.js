@@ -30,19 +30,44 @@ window.DCS_CONFIG = {
       /signin-testnet\.html$/i.test(path) || /\/signin-testnet\/?$/i.test(path);
     /* Hôte Netlify = app Develop Testnet (zasv). Pas appdcs.com (Mainnet). */
     var isTestnetHost = /damie-crypto-service\.netlify\.app$/i.test(host);
+    var inSandbox = false;
+    try {
+      if (/sandbox\.minepi\.com$/i.test(host)) inSandbox = true;
+      if (
+        document.referrer &&
+        /sandbox\.minepi\.com/i.test(String(document.referrer))
+      ) {
+        inSandbox = true;
+      }
+      var ao = location.ancestorOrigins;
+      if (ao && ao.length) {
+        for (var i = 0; i < ao.length; i++) {
+          if (/sandbox\.minepi\.com/i.test(String(ao[i] || ""))) inSandbox = true;
+        }
+      }
+    } catch (eSb) {}
 
     if (
       isTestnetPage ||
       isTestnetHost ||
+      inSandbox ||
       localStorage.getItem("dcs_testnet_entry") === "1"
     ) {
       localStorage.setItem("dcs_testnet_entry", "1");
       sessionStorage.setItem("dcs_testnet_entry", "1");
-      localStorage.removeItem("dcs_pi_sandbox");
-      sessionStorage.removeItem("dcs_pi_sandbox");
       window.__dcsTestnetEntry = true;
-      window.__dcsPiSandboxForced = false;
-      window.DCS_CONFIG.piSandbox = false;
+      /* Doc Pi : Sandbox exige sandbox:true ; Develop natif → false */
+      if (inSandbox) {
+        window.__dcsPiSandboxForced = true;
+        window.DCS_CONFIG.piSandbox = true;
+        localStorage.setItem("dcs_pi_sandbox", "1");
+        sessionStorage.setItem("dcs_pi_sandbox", "1");
+      } else {
+        localStorage.removeItem("dcs_pi_sandbox");
+        sessionStorage.removeItem("dcs_pi_sandbox");
+        window.__dcsPiSandboxForced = false;
+        window.DCS_CONFIG.piSandbox = false;
+      }
       return;
     }
 

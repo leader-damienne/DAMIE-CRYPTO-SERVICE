@@ -14,14 +14,41 @@
   }
 
   /**
-   * Entrée via app Testnet Develop (bandeau jaune/noir) → réseau natif de l’app.
-   * Distinct de Pi.init({ sandbox:true }) qui cible sandbox.minepi.com / app Mainnet.
+   * Doc Pi : Sandbox desktop = https://sandbox.minepi.com (iframe → Development URL).
+   * Pi.init({ sandbox:true }) obligatoire dans ce cadre.
+   */
+  function isPiSandboxFrame() {
+    try {
+      if (/sandbox\.minepi\.com$/i.test(String(location.hostname || ""))) {
+        return true;
+      }
+      if (
+        document.referrer &&
+        /sandbox\.minepi\.com/i.test(String(document.referrer))
+      ) {
+        return true;
+      }
+      var origins = location.ancestorOrigins;
+      if (origins && origins.length) {
+        for (var i = 0; i < origins.length; i++) {
+          if (/sandbox\.minepi\.com/i.test(String(origins[i] || ""))) {
+            return true;
+          }
+        }
+      }
+    } catch (e) {}
+    return false;
+  }
+
+  /**
+   * Entrée A2U Testnet (uid → pi_uid_testnet) : Netlify zasv, signin-testnet, ou Sandbox.
    */
   function isTestnetEntry() {
     try {
       if (global.__dcsTestnetEntry === true) return true;
       if (localStorage.getItem("dcs_testnet_entry") === "1") return true;
       if (sessionStorage.getItem("dcs_testnet_entry") === "1") return true;
+      if (isPiSandboxFrame()) return true;
       var host = String(location.hostname || "").toLowerCase();
       /* App Develop Testnet (zasv) est enregistrée sur Netlify — pas appdcs.com. */
       if (/damie-crypto-service\.netlify\.app$/i.test(host)) return true;
@@ -64,11 +91,12 @@
   }
 
   /**
-   * Pi.init({ sandbox:true }) → sandbox.minepi.com (souvent uid de l’app Mainnet).
-   * Entrée Develop Testnet → sandbox:false (réseau natif = uid connu de PI_A2U_API_KEY).
+   * Pi.init({ sandbox:true }) : obligatoire dans sandbox.minepi.com (doc Pi).
+   * Entrée Develop Testnet native (bandeau) → sandbox:false.
    */
   function useSandbox() {
     try {
+      if (isPiSandboxFrame()) return true;
       if (isTestnetEntry()) return false;
       var qp = new URLSearchParams(location.search || "");
       var hash = String(location.hash || "").replace(/^#/, "");
@@ -198,11 +226,18 @@
    * opts.forceSandbox=true : sandbox.minepi.com (legacy ; souvent uid Mainnet).
    */
   function initPi(opts) {
+    var inSandbox = isPiSandboxFrame() || !!(opts && opts.forceSandbox);
     var forceNative =
-      !!(opts && opts.forceNativeAppNetwork) || isTestnetEntry();
-    if (forceNative) markTestnetEntry();
+      !inSandbox &&
+      (!!(opts && opts.forceNativeAppNetwork) || isTestnetEntry());
+    if (isTestnetEntry() || forceNative || inSandbox) markTestnetEntry();
     var wantSandbox = false;
-    if (forceNative) {
+    if (inSandbox) {
+      wantSandbox = true;
+      try {
+        if (global.DCS_CONFIG) global.DCS_CONFIG.piSandbox = true;
+      } catch (eSbCfg) {}
+    } else if (forceNative) {
       wantSandbox = false;
     } else if (opts && opts.forceSandbox === true) {
       wantSandbox = true;
@@ -309,9 +344,13 @@
 
   function authenticate(scopes, opts) {
     var sc = scopes && scopes.length ? scopes : PI_AUTH_SCOPES.slice();
+    var inSandbox =
+      isPiSandboxFrame() ||
+      !!(opts && opts.forceSandbox && !opts.forceNativeAppNetwork);
     var forceNative =
-      !!(opts && opts.forceNativeAppNetwork) || isTestnetEntry();
-    var forceSandbox = !forceNative && !!(opts && opts.forceSandbox);
+      !inSandbox &&
+      (!!(opts && opts.forceNativeAppNetwork) || isTestnetEntry());
+    var forceSandbox = inSandbox || (!forceNative && !!(opts && opts.forceSandbox));
     var Pi = global.Pi;
     var wantSandbox = forceNative ? false : forceSandbox || useSandbox();
     var initMatches =
@@ -322,7 +361,7 @@
     }
     var initOpts = forceNative
       ? { forceNativeAppNetwork: true }
-      : forceSandbox
+      : forceSandbox || inSandbox
         ? { forceSandbox: true }
         : undefined;
     return initPi(initOpts).then(function (readyPi) {
@@ -777,6 +816,7 @@
     ecosystemMode: ecosystemMode,
     useSandbox: useSandbox,
     isTestnetEntry: isTestnetEntry,
+    isPiSandboxFrame: isPiSandboxFrame,
     markTestnetEntry: markTestnetEntry,
     handleIncompletePayment: onIncompletePaymentFound,
     callBackend: callPiBackend,
