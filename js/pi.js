@@ -13,13 +13,42 @@
     return base + "/functions/v1/" + (name || "pi-payment");
   }
 
-  function shouldUseTestnetAuth(opts) {
+  /**
+   * Entrée via app Testnet Develop (bandeau jaune/noir) → réseau natif de l’app.
+   * Distinct de Pi.init({ sandbox:true }) qui cible sandbox.minepi.com / app Mainnet.
+   */
+  function isTestnetEntry() {
     try {
+      if (global.__dcsTestnetEntry === true) return true;
+      if (localStorage.getItem("dcs_testnet_entry") === "1") return true;
+      if (sessionStorage.getItem("dcs_testnet_entry") === "1") return true;
       var path = String(location.pathname || "").toLowerCase();
       if (
         /signin-testnet\.html$/i.test(path) ||
         /\/signin-testnet\/?$/i.test(path)
       ) {
+        return true;
+      }
+    } catch (e) {}
+    return false;
+  }
+
+  function markTestnetEntry() {
+    try {
+      global.__dcsTestnetEntry = true;
+      localStorage.setItem("dcs_testnet_entry", "1");
+      sessionStorage.setItem("dcs_testnet_entry", "1");
+      localStorage.removeItem("dcs_pi_sandbox");
+      sessionStorage.removeItem("dcs_pi_sandbox");
+      global.__dcsPiSandboxForced = false;
+      if (global.DCS_CONFIG) global.DCS_CONFIG.piSandbox = false;
+    } catch (e) {}
+  }
+
+  function shouldUseTestnetAuth(opts) {
+    try {
+      if (isTestnetEntry()) return true;
+      if (opts && (opts.forceTestnetUid === true || opts.forceNativeAppNetwork === true)) {
         return true;
       }
       if (opts && opts.forceSandbox === true) return true;
@@ -32,24 +61,12 @@
   }
 
   /**
-   * Testnet / sandbox pour Pi.init :
-   * - Entrée PiApps normale : DCS_CONFIG.piSandbox === true (pas besoin de ?piSandbox=1)
-   * - Override optionnel App Studio : ?piSandbox=0|1, signin-testnet.html
+   * Pi.init({ sandbox:true }) → sandbox.minepi.com (souvent uid de l’app Mainnet).
+   * Entrée Develop Testnet → sandbox:false (réseau natif = uid connu de PI_A2U_API_KEY).
    */
   function useSandbox() {
     try {
-      var path = String(location.pathname || "").toLowerCase();
-      if (
-        /signin-testnet\.html$/i.test(path) ||
-        /\/signin-testnet\/?$/i.test(path) ||
-        window.__dcsPiSandboxForced === true
-      ) {
-        try {
-          localStorage.setItem("dcs_pi_sandbox", "1");
-          sessionStorage.setItem("dcs_pi_sandbox", "1");
-        } catch (ePath) {}
-        return true;
-      }
+      if (isTestnetEntry()) return false;
       var qp = new URLSearchParams(location.search || "");
       var hash = String(location.hash || "").replace(/^#/, "");
       var hp = new URLSearchParams(hash.indexOf("=") >= 0 ? hash : "");
@@ -73,11 +90,12 @@
         } catch (eClr) {}
         return false;
       }
+      if (global.__dcsPiSandboxForced === true) return true;
       if (localStorage.getItem("dcs_pi_sandbox") === "1") return true;
       if (sessionStorage.getItem("dcs_pi_sandbox") === "1") return true;
     } catch (eQp) {}
-    /* PiApps / prod : config true = Testnet sans query URL */
-    if (cfg().piSandbox === true) {
+    /* PiApps / prod : config true = sandbox SDK (pas A2U Develop) */
+    if (cfg().piSandbox === true && !isTestnetEntry()) {
       try {
         localStorage.setItem("dcs_pi_sandbox", "1");
         sessionStorage.setItem("dcs_pi_sandbox", "1");
@@ -172,19 +190,27 @@
   var initSandboxUsed = null;
 
   /**
-   * opts.forceSandbox=true : ré-init Pi en Testnet même si un init Mainnet
-   * a déjà eu lieu (sinon Allow → uid Mainnet → A2U Testnet = user_not_found).
+   * opts.forceNativeAppNetwork=true : Pi.init({ sandbox:false }) pour l’app
+   * Testnet Develop (uid aligné sur PI_A2U_API_KEY).
+   * opts.forceSandbox=true : sandbox.minepi.com (legacy ; souvent uid Mainnet).
    */
   function initPi(opts) {
-    var wantSandbox =
-      (opts && opts.forceSandbox === true) || useSandbox() ? true : false;
-    if (opts && opts.forceSandbox === true) {
+    var forceNative =
+      !!(opts && opts.forceNativeAppNetwork) || isTestnetEntry();
+    if (forceNative) markTestnetEntry();
+    var wantSandbox = false;
+    if (forceNative) {
+      wantSandbox = false;
+    } else if (opts && opts.forceSandbox === true) {
+      wantSandbox = true;
       try {
         global.__dcsPiSandboxForced = true;
         localStorage.setItem("dcs_pi_sandbox", "1");
         sessionStorage.setItem("dcs_pi_sandbox", "1");
         if (global.DCS_CONFIG) global.DCS_CONFIG.piSandbox = true;
       } catch (eForce) {}
+    } else {
+      wantSandbox = useSandbox() ? true : false;
     }
     if (initPromise && initSandboxUsed === wantSandbox) return initPromise;
     initPromise = null;
@@ -197,6 +223,7 @@
         ).then(function () {
           global.__dcsPiReady = true;
           global.__dcsPiInitSandbox = wantSandbox;
+          global.__dcsPiNativeTestnet = forceNative && !wantSandbox;
           return Pi;
         });
       })
@@ -279,30 +306,35 @@
 
   function authenticate(scopes, opts) {
     var sc = scopes && scopes.length ? scopes : PI_AUTH_SCOPES.slice();
-    var forceSandbox = !!(opts && opts.forceSandbox);
+    var forceNative =
+      !!(opts && opts.forceNativeAppNetwork) || isTestnetEntry();
+    var forceSandbox = !forceNative && !!(opts && opts.forceSandbox);
     var Pi = global.Pi;
-    var sandboxOk =
-      global.__dcsPiReady &&
-      (!forceSandbox || global.__dcsPiInitSandbox === true);
+    var wantSandbox = forceNative ? false : forceSandbox || useSandbox();
+    var initMatches =
+      global.__dcsPiReady && global.__dcsPiInitSandbox === wantSandbox;
     /* Appel direct dans le geste du doigt. Un .then() après await empêche Allow. */
-    if (sandboxOk && Pi && typeof Pi.authenticate === "function") {
+    if (initMatches && Pi && typeof Pi.authenticate === "function") {
       return Promise.resolve(Pi.authenticate(sc, onIncompletePaymentFound));
     }
-    return initPi(forceSandbox ? { forceSandbox: true } : undefined).then(
-      function (readyPi) {
-        if (!readyPi || typeof readyPi.authenticate !== "function") {
-          throw new Error(
-            "Ouvrez DCS dans le Pi Browser pour vous connecter avec Pi."
-          );
-        }
-        return readyPi.authenticate(sc, onIncompletePaymentFound);
+    var initOpts = forceNative
+      ? { forceNativeAppNetwork: true }
+      : forceSandbox
+        ? { forceSandbox: true }
+        : undefined;
+    return initPi(initOpts).then(function (readyPi) {
+      if (!readyPi || typeof readyPi.authenticate !== "function") {
+        throw new Error(
+          "Ouvrez DCS dans le Pi Browser pour vous connecter avec Pi."
+        );
       }
-    );
+      return readyPi.authenticate(sc, onIncompletePaymentFound);
+    });
   }
 
   /**
    * Échange accessToken Pi → session Supabase DCS (après Pi.authenticate).
-   * opts.forceSandbox=true → toujours écrire pi_uid_testnet (retrait A2U).
+   * Entrée Testnet Develop / forceTestnetUid → écrire pi_uid_testnet (A2U).
    */
   function sessionFromPiAuth(auth, opts) {
     global.__dcsPiAuthResult = null;
@@ -314,15 +346,21 @@
         error: "Jeton Pi manquant après authentification."
       });
     }
-    var sandbox =
-      (opts && opts.forceSandbox === true) || useSandbox() ? true : false;
-    if (sandbox) {
+    var storeTestnetUid =
+      isTestnetEntry() ||
+      !!(opts && (opts.forceTestnetUid || opts.forceNativeAppNetwork)) ||
+      !!(opts && opts.forceSandbox === true) ||
+      useSandbox();
+    if (isTestnetEntry() || (opts && opts.forceNativeAppNetwork)) {
+      markTestnetEntry();
+    } else if (storeTestnetUid && !isTestnetEntry()) {
       try {
         global.__dcsPiSandboxForced = true;
         localStorage.setItem("dcs_pi_sandbox", "1");
         sessionStorage.setItem("dcs_pi_sandbox", "1");
       } catch (eSb) {}
     }
+    var sandbox = storeTestnetUid;
     var currentProfileId = "";
     var rememberedProfileId = "";
     var currentUsername = "";
@@ -421,9 +459,14 @@
     } catch (e0) {}
     global.__dcsPiAuthResult = null;
     global.__dcsEarlyPiAuthInFlight = null;
-    var pending = authPromise || authenticate(PI_AUTH_SCOPES.slice());
+    var authOpts = isTestnetEntry()
+      ? { forceNativeAppNetwork: true, forceTestnetUid: true }
+      : undefined;
+    var pending = authPromise || authenticate(PI_AUTH_SCOPES.slice(), authOpts);
     return Promise.resolve(pending)
-      .then(sessionFromPiAuth)
+      .then(function (auth) {
+        return sessionFromPiAuth(auth, authOpts);
+      })
       .catch(function (err) {
         var msg = (err && err.message) || String(err);
         if (/status code 404|404/i.test(msg)) {
@@ -730,6 +773,8 @@
     isAvailable: isPiBrowser,
     ecosystemMode: ecosystemMode,
     useSandbox: useSandbox,
+    isTestnetEntry: isTestnetEntry,
+    markTestnetEntry: markTestnetEntry,
     callBackend: callPiBackend,
     startEarlyPiAuth: startEarlyPiAuth,
     DEPOSIT_PRODUCT: DEPOSIT_PRODUCT

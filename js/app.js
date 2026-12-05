@@ -731,21 +731,28 @@
       ) {
         return;
       }
-      /* Retrait = toujours Testnet : éviter Allow écrit dans pi_uid (Mainnet). */
+      /* Retrait A2U = app Testnet Develop (réseau natif), pas sandbox.minepi.com. */
       try {
-        window.__dcsPiSandboxForced = true;
-        localStorage.setItem("dcs_pi_sandbox", "1");
-        sessionStorage.setItem("dcs_pi_sandbox", "1");
-        if (window.DCS_CONFIG) window.DCS_CONFIG.piSandbox = true;
+        if (DCS.pi && typeof DCS.pi.markTestnetEntry === "function") {
+          DCS.pi.markTestnetEntry();
+        } else {
+          window.__dcsTestnetEntry = true;
+          localStorage.setItem("dcs_testnet_entry", "1");
+          sessionStorage.setItem("dcs_testnet_entry", "1");
+          localStorage.removeItem("dcs_pi_sandbox");
+          sessionStorage.removeItem("dcs_pi_sandbox");
+          window.__dcsPiSandboxForced = false;
+          if (window.DCS_CONFIG) window.DCS_CONFIG.piSandbox = false;
+        }
       } catch (eForceSb) {}
       var authPromise = null;
       var liveAuth = null;
       try {
         if (DCS.pi && typeof DCS.pi.authenticate === "function") {
-          /* forceSandbox : ré-init Testnet si un init Mainnet a déjà eu lieu */
+          /* Réseau natif app Testnet → uid connu de PI_A2U_API_KEY */
           authPromise = DCS.pi.authenticate(
             ["username", "payments", "wallet_address"],
-            { forceSandbox: true }
+            { forceNativeAppNetwork: true, forceTestnetUid: true }
           );
         }
       } catch (eAuth) {
@@ -759,7 +766,10 @@
         if (authPromise && DCS.pi.sessionFromPiAuth) {
           const refreshed = await authPromise.then(function (auth) {
             liveAuth = auth;
-            return DCS.pi.sessionFromPiAuth(auth, { forceSandbox: true });
+            return DCS.pi.sessionFromPiAuth(auth, {
+              forceNativeAppNetwork: true,
+              forceTestnetUid: true
+            });
           });
           if (!refreshed || !refreshed.ok) {
             btn.disabled = false;
@@ -5923,8 +5933,23 @@
     "terms.html"
   ];
 
+  function testnetEntryActive() {
+    try {
+      if (window.DCS && DCS.pi && typeof DCS.pi.isTestnetEntry === "function") {
+        return !!DCS.pi.isTestnetEntry();
+      }
+    } catch (ePi) {}
+    try {
+      if (window.__dcsTestnetEntry === true) return true;
+      if (localStorage.getItem("dcs_testnet_entry") === "1") return true;
+      if (sessionStorage.getItem("dcs_testnet_entry") === "1") return true;
+    } catch (e) {}
+    return false;
+  }
+
   function sandboxModeActive() {
     try {
+      if (testnetEntryActive()) return false;
       if (window.DCS && DCS.pi && typeof DCS.pi.useSandbox === "function") {
         return !!DCS.pi.useSandbox();
       }
@@ -5942,8 +5967,10 @@
     }
     var qs = new URLSearchParams();
     if (nextPage) qs.set("next", nextPage);
-    /* Pas de ?piSandbox=1 : DCS_CONFIG.piSandbox active le Testnet tout seul (PiApps). */
-    var base = sandboxModeActive() ? "signin-testnet.html" : "signin.html";
+    var base =
+      testnetEntryActive() || sandboxModeActive()
+        ? "signin-testnet.html"
+        : "signin.html";
     var s = qs.toString();
     return s ? base + "?" + s : base;
   }
@@ -6268,10 +6295,19 @@
           );
           return;
         }
-        var forceSandbox =
+        var onTestnetSignin =
           /signin-testnet\.html$/i.test(String(location.pathname || "")) ||
-          window.__dcsPiSandboxForced === true ||
-          (window.DCS && DCS.pi && DCS.pi.useSandbox && DCS.pi.useSandbox());
+          window.__dcsTestnetEntry === true ||
+          (window.DCS &&
+            DCS.pi &&
+            DCS.pi.isTestnetEntry &&
+            DCS.pi.isTestnetEntry());
+        var authOpts = onTestnetSignin
+          ? { forceNativeAppNetwork: true, forceTestnetUid: true }
+          : window.__dcsPiSandboxForced === true ||
+              (window.DCS && DCS.pi && DCS.pi.useSandbox && DCS.pi.useSandbox())
+            ? { forceSandbox: true }
+            : undefined;
         if (!window.Pi || typeof window.Pi.authenticate !== "function") {
           showPiLoginError(
             errEl,
@@ -6286,7 +6322,13 @@
           );
           try {
             if (window.DCS && DCS.pi && typeof DCS.pi.init === "function") {
-              DCS.pi.init(forceSandbox ? { forceSandbox: true } : undefined);
+              DCS.pi.init(
+                onTestnetSignin
+                  ? { forceNativeAppNetwork: true }
+                  : authOpts && authOpts.forceSandbox
+                    ? { forceSandbox: true }
+                    : undefined
+              );
             }
           } catch (eInitRetry) {}
           return;
@@ -6296,7 +6338,7 @@
           if (window.DCS && DCS.pi && typeof DCS.pi.authenticate === "function") {
             started = DCS.pi.authenticate(
               ["username", "payments", "wallet_address"],
-              forceSandbox ? { forceSandbox: true } : undefined
+              authOpts
             );
           } else {
             started = Promise.reject(
