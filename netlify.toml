@@ -14,9 +14,8 @@
     Content-Type = "text/plain; charset=utf-8"
     Cache-Control = "no-store"
 
-# Testnet zasv : Host=redirects n’appliquent pas ici — Edge Function
-# (netlify/edge-functions/validation-key.ts) sert la clé Testnet uniquement
-# quand Host=test.appdcs.com. Apex / www / *.netlify.app → fichier Mainnet.
+# Testnet zasv : Edge Function sert la clé Testnet sur test.appdcs.com
+# et *.netlify.app (Pi portal). Apex / www → fichier Mainnet kpjr.
 [[edge_functions]]
   path = "/validation-key.txt"
   function = "validation-key"
