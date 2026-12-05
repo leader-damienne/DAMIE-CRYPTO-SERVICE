@@ -115,6 +115,24 @@ function isPaymentNotFoundError(err: unknown): boolean {
   return /payment_not_found|Pi API 404|HTTP 404/i.test(msg);
 }
 
+/** Retry l’autre réseau aussi sur HTTP 400 (souvent mauvaise clé / mauvais état). */
+function shouldRetryOtherNetwork(err: unknown): boolean {
+  if (isPaymentNotFoundError(err)) return true;
+  if (err instanceof PiApiHttpError) {
+    return err.status === 400 || /Pi API 400/i.test(err.message);
+  }
+  return /Pi API 400|\b400\b/i.test(
+    err instanceof Error ? err.message : String(err || "")
+  );
+}
+
+/** Erreurs Pi où le paiement n’est plus bloquant pour le client. */
+function isBenignCancelError(msg: string): boolean {
+  return /cancelled|already_completed|forbidden|not_found|payment_not_found|already completed|no longer|invalid_state|invalid state/i.test(
+    msg
+  );
+}
+
 async function piFetchOnce(
   path: string,
   method = "GET",
@@ -200,11 +218,18 @@ async function piFetch(
     if (onResolved) onResolved(primary);
     return data;
   } catch (err) {
-    const alt = isPaymentNotFoundError(err) ? alternatePaymentKey(primary) : null;
+    const alt = shouldRetryOtherNetwork(err)
+      ? alternatePaymentKey(primary)
+      : null;
     if (!alt || !alt.key || alt.key === primary.key) throw err;
-    const data = await piFetchOnce(path, method, body, alt.key, alt.network);
-    if (onResolved) onResolved(alt);
-    return data;
+    try {
+      const data = await piFetchOnce(path, method, body, alt.key, alt.network);
+      if (onResolved) onResolved(alt);
+      return data;
+    } catch (err2) {
+      /* Garder le 1er message si le retry échoue pareil */
+      throw err2;
+    }
   }
 }
 
@@ -420,8 +445,8 @@ Deno.serve(async (req) => {
       } catch (cancelErr) {
         piError =
           cancelErr instanceof Error ? cancelErr.message : String(cancelErr);
-        /* Déjà annulé / complété côté Pi : OK pour débloquer le client */
-        if (/cancelled|already_completed|forbidden|not_found/i.test(piError)) {
+        /* Déjà annulé / complété / 400 d’état : OK pour débloquer le client */
+        if (isBenignCancelError(piError)) {
           piCancelled = true;
         }
       }
@@ -451,7 +476,9 @@ Deno.serve(async (req) => {
           ok: false,
           error:
             piError ||
-            "Impossible d’annuler le paiement Pi. Vérifiez la clé Server de l’app (Mainnet ou Testnet).",
+            "Impossible d’annuler le paiement Pi. Vérifiez PI_A2U_API_KEY (Testnet) / PI_API_KEY (Mainnet), puis Débloquer à nouveau.",
+          code: "pi_cancel_failed",
+          network: resolved.network,
         }, 500);
       }
 
@@ -461,7 +488,11 @@ Deno.serve(async (req) => {
         paymentId,
         piCancelled,
         cleared: true,
+        softCleared: !!(piError && piCancelled),
         network: resolved.network,
+        note: piError && piCancelled
+          ? "Paiement considéré comme libéré (déjà annulé/complété ou état Pi 400)."
+          : undefined,
       });
     }
 
