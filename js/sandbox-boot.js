@@ -17,10 +17,12 @@
       /signin-testnet\.html$/i.test(path) || /\/signin-testnet\/?$/i.test(path);
     var isTestnetHost =
       /damie-crypto-service\.netlify\.app$/i.test(host) ||
-      host === "test.appdcs.com";
+      host === "test.appdcs.com" ||
+      host === "testnet.appdcs.com" ||
+      /^test(\.|-)/i.test(host);
 
     if (isTestnetPage || isTestnetHost) {
-      /* Entrée Testnet (appdcs/signin-testnet ou hôte Testnet) : pas sandbox SDK */
+      /* Entrée Testnet native (test.appdcs.com / Netlify) : sandbox:false */
       localStorage.setItem("dcs_testnet_entry", "1");
       sessionStorage.setItem("dcs_testnet_entry", "1");
       localStorage.removeItem("dcs_pi_sandbox");

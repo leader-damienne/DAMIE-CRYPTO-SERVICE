@@ -6226,17 +6226,25 @@
     }
     setPiLoginStatus("Demande d’autorisation Pi…");
     var settled = false;
+    var timedOut = false;
     var waitTimer = setTimeout(function () {
       if (settled) return;
+      timedOut = true;
+      /* Silence technique : message neutre + CTA Réessayer (Allow absent / pas de réponse). */
       setPiLoginStatus(
-        "Autorisation Pi en attente… Si rien n’apparaît, fermez l’onglet et rouvrez ce lien."
+        "La connexion Pi n’a pas répondu. Vous pouvez réessayer."
       );
+      if (target) {
+        target.disabled = false;
+        target.removeAttribute("disabled");
+        target.textContent = "Réessayer";
+      }
       try {
         if (typeof window.__dcsPiLog === "function") {
-          window.__dcsPiLog("auth-still-waiting", { ms: 25000 });
+          window.__dcsPiLog("auth-timeout", { ms: 15000 });
         }
       } catch (eW) {}
-    }, 25000);
+    }, 15000);
     try {
       const result = await DCS.auth.loginWithPi(authPromise);
       settled = true;
@@ -6246,6 +6254,10 @@
           (result && result.error) ||
           "Connexion Pi impossible. Réessayez.";
         showPiLoginError(errEl, failMsg);
+        if (target) {
+          target.disabled = false;
+          target.textContent = "Réessayer";
+        }
         return result || { ok: false };
       }
       setPiLoginStatus("Connexion enregistrée…");
@@ -6264,13 +6276,25 @@
       settled = true;
       clearTimeout(waitTimer);
       showPiLoginError(errEl, (e && e.message) || String(e));
+      if (target) {
+        target.disabled = false;
+        target.textContent = "Réessayer";
+      }
       return { ok: false, error: (e && e.message) || String(e) };
     } finally {
       settled = true;
       clearTimeout(waitTimer);
       if (target) {
         target.disabled = false;
-        target.textContent = prev || "Continuer avec Pi";
+        target.removeAttribute("disabled");
+        /* Après échec / timeout → Réessayer ; succès navigue souvent ailleurs. */
+        if (timedOut || target.textContent === "Réessayer") {
+          target.textContent = "Réessayer";
+        } else if (target.textContent === "Connexion Pi…") {
+          target.textContent = "Réessayer";
+        } else {
+          target.textContent = prev || "Continuer avec Pi";
+        }
       }
     }
   }
