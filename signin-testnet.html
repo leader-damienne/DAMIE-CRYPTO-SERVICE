@@ -79,12 +79,28 @@
     </div>
   </footer>
   <script src="https://sdk.minepi.com/pi-sdk.js"></script>
+  <script>
+    /* Init immédiat (sandbox:false) AVANT app.js — le clic doit trouver Pi prêt. */
+    (function () {
+      try {
+        if (!window.Pi || typeof window.Pi.init !== "function") return;
+        var p = window.Pi.init({ version: "2.0", sandbox: false });
+        Promise.resolve(p)
+          .then(function () {
+            window.__dcsPiReady = true;
+            window.__dcsPiInitSandbox = false;
+            window.__dcsPiNativeTestnet = true;
+          })
+          .catch(function () {});
+      } catch (eEarly) {}
+    })();
+  </script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="js/config.js?v=allow1"></script>
-  <script src="js/data.js?v=allow1"></script>
-  <script src="js/backend.js?v=allow1"></script>
-  <script src="js/pi.js?v=allow1"></script>
-  <script src="js/i18n.js?v=allow1"></script>
-  <script src="js/app.js?v=allow1"></script>
+  <script src="js/config.js?v=allow2"></script>
+  <script src="js/data.js?v=allow2"></script>
+  <script src="js/backend.js?v=allow2"></script>
+  <script src="js/pi.js?v=allow2"></script>
+  <script src="js/i18n.js?v=allow2"></script>
+  <script src="js/app.js?v=allow2"></script>
 </body>
 </html>
