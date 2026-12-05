@@ -565,15 +565,15 @@
       }
       if (typeof DCS.pi.isAvailable === "function" && !DCS.pi.isAvailable()) {
         setStatus(
-          "Pi SDK introuvable. Ouvrez wallet.html dans le Pi Browser (pas Chrome).",
+          "Connexion Pi indisponible. Ouvrez DCS dans le Pi Browser.",
           true
         );
-        alert("Ouvrez DCS via PiApps dans le Pi Browser pour déposer.");
+        alert("Ouvrez DCS dans le Pi Browser pour déposer.");
         return;
       }
       if (!(DCS.user && DCS.user.id && DCS.user.loggedIn)) {
-        setStatus("Connectez-vous avec Pi (Allow) avant de déposer.", true);
-        alert("Allow Pi une fois via PiApps, puis réessayez Déposer.");
+        setStatus("Connectez-vous avec Pi avant de déposer.", true);
+        alert("Connectez-vous avec Pi, puis réessayez Déposer.");
         return;
       }
       const amount = parseFloat(amountEl && amountEl.value) || 0;
@@ -819,97 +819,64 @@
         btn.textContent = prevLabel || "Retirer vers mon wallet Pi";
       }
       if (!res || !res.ok) {
-        function fmtDetail(d) {
-          if (d == null || d === "") return "";
-          if (typeof d === "string") return d;
-          try {
-            return JSON.stringify(d);
-          } catch (e) {
-            return String(d);
-          }
-        }
-        let errMsg = (res && res.error) || "Échec du retrait Pi.";
-        if (res && res.stage) {
-          errMsg = "[" + res.stage + "] " + errMsg;
-        }
-        var detailStr = fmtDetail(res && res.detail);
-        if (detailStr && detailStr !== String(res.error)) {
-          errMsg += "\nDétail : " + detailStr;
-        }
-        if (/missing_scope|wallet_address/i.test(errMsg)) {
-          errMsg =
-            "Allow incomplet : Pi exige wallet_address pour le retrait A2U.\n" +
-            "PiApps → Allow une fois → Retirer.";
+        try {
+          console.warn("[DCS withdraw]", {
+            error: res && res.error,
+            stage: res && res.stage,
+            detail: res && res.detail,
+            triedUid: res && res.triedUid,
+            paymentId: res && res.paymentId,
+            txid: res && res.txid
+          });
+        } catch (eLog) {}
+        var rawErr = String((res && res.error) || "");
+        var userMsg = "Retrait impossible. Réessayez.";
+        if (/missing_scope|wallet_address/i.test(rawErr)) {
+          userMsg =
+            "Autorisation Pi incomplète. Reconnectez-vous avec Pi, puis réessayez.";
         } else if (
           /allow_network_mainnet|connu de l’app Production|Allow Mainnet/i.test(
-            errMsg
+            rawErr
           )
         ) {
-          /* garder le message Edge (preuve Mainnet vs Testnet) */
-          if (res && res.triedUid) {
-            errMsg += "\nUid : " + String(res.triedUid).slice(0, 8) + "…";
-          }
+          userMsg =
+            "Ouvrez DCS via le lien Testnet, reconnectez-vous avec Pi, puis réessayez.";
         } else if (
           /was not found|user_not_found|pi_uid_not_found|Uid du Allow inconnu/i.test(
-            errMsg
+            rawErr
           )
         ) {
-          /* ne pas écraser un message Edge déjà précis */
-          if (!/Preuve code|inconnu de l’app/i.test(errMsg)) {
-            errMsg =
-              "Uid du Allow inconnu de l’A2U Testnet.\n" +
-              "Ouvrez l’app Testnet (bandeau jaune/noir, pas PiApps Mainnet) → Allow → Retirer.";
-          }
-          if (res && res.triedUid) {
-            errMsg += "\nUid tenté : " + String(res.triedUid).slice(0, 8) + "…";
-          }
+          userMsg =
+            "Identifiant Pi non reconnu. Reconnectez-vous avec Pi, puis réessayez.";
         } else if (
           /horizon_load_account|introuvable|op_underfunded|underfunded/i.test(
-            errMsg
+            rawErr
           )
         ) {
-          errMsg +=
-            "\n\nLe wallet app doit avoir assez de Test-Pi (réserve + montant + frais) sur Horizon Testnet.";
+          userMsg = "Retrait temporairement indisponible. Réessayez plus tard.";
         } else if (
           /feature is not available|feature_not_available|ongoing_payment|payment_created_on_mainnet/i.test(
-            errMsg
+            rawErr
           )
         ) {
-          errMsg =
-            "Retrait A2U refusé côté Pi.\n" +
-            "• Allow avec wallet_address\n" +
-            "• Réessayez\n\n" +
-            errMsg;
+          userMsg = "Retrait refusé. Reconnectez-vous avec Pi, puis réessayez.";
+        } else if (rawErr && rawErr.length < 120 && !/[\[\{]|stage|horizon|A2U/i.test(rawErr)) {
+          userMsg = rawErr;
         }
-        if (res && res.paymentId) {
-          errMsg += "\npaymentId : " + res.paymentId;
-        }
-        if (res && res.txid) {
-          errMsg += "\ntxid : " + res.txid;
-        }
-        setStatus(errMsg, true);
-        alert(errMsg);
+        setStatus(userMsg, true);
+        alert(userMsg);
         return;
       }
       if (!res.txid) {
-        setStatus("Retrait sans txid — non confirmé on-chain.", true);
-        alert("Retrait non confirmé (pas de txid). Réessayez Retirer.");
+        try {
+          console.warn("[DCS withdraw] missing txid", res);
+        } catch (eLog2) {}
+        setStatus("Retrait non confirmé. Réessayez.", true);
+        alert("Retrait non confirmé. Réessayez.");
         return;
       }
-      var netLabel = String(res.network || "testnet");
       var txShort = String(res.txid).slice(0, 10) + "…";
-      var dustHint =
-        Number(res.amount) < 0.01
-          ? "\n⚠ 0,0000001 PI est minuscule (1 stroop) : peu visible. Réessayez avec 0,01 PI pour voir le crédit."
-          : "";
-      setStatus(
-        "Retrait on-chain OK : −" +
-          res.amount +
-          " PI · " +
-          netLabel +
-          " · tx " +
-          txShort
-      );
+      setStatus("Retrait réussi : −" + res.amount + " PI · tx " + txShort);
       if (DCS.backend) {
         await Promise.all([
           DCS.backend.loadWallet(),
@@ -920,24 +887,8 @@
       if (typeof renderWallet === "function") renderWallet();
       if (typeof renderHistory === "function") renderHistory();
       if (typeof renderNotifications === "function") renderNotifications();
-      showToast(
-        "Retrait Testnet envoyé",
-        "−" + res.amount + " PI · tx " + txShort
-      );
-      alert(
-        "Retrait confirmé on-chain (Testnet / Test-Pi).\n" +
-          "−" +
-          res.amount +
-          " PI\n" +
-          "txid : " +
-          res.txid +
-          "\n" +
-          "Réseau : " +
-          netLabel +
-          "\n\n" +
-          "Ouvrez le wallet Pi en mode TESTNET (Test-Pi), pas Mainnet — les PI Testnet n’apparaissent pas sur Mainnet." +
-          dustHint
-      );
+      showToast("Retrait envoyé", "−" + res.amount + " PI · tx " + txShort);
+      alert("Retrait confirmé : −" + res.amount + " PI.");
     }
 
     btn.addEventListener("click", function (e) {
@@ -6252,11 +6203,7 @@
             timedOut = true;
             resolve({
               ok: false,
-              error:
-                "Allow n’est pas apparu (12 s).\n" +
-                "Cause fréquente : page ouverte par URL, sans app Develop.\n" +
-                "Fais : Pi Browser → Develop → touche « DAMIE CRYPTO SERVICE (DCS) » Testnet (bandeau jaune/noir obligatoire) → Continuer avec Pi.\n" +
-                "Ne colle pas l’URL Netlify dans la barre d’adresse."
+              error: "Connexion Pi trop longue. Réessayez dans le Pi Browser."
             });
           }, 12000);
         })
@@ -6265,7 +6212,7 @@
         showPiLoginError(
           errEl,
           (result && result.error) ||
-            "Connexion Pi impossible. Ouvrez cette page dans le Pi Browser (app Testnet)."
+            "Connexion Pi impossible. Ouvrez cette page dans le Pi Browser."
         );
         return result || { ok: false };
       }
@@ -6321,7 +6268,7 @@
         if (hosted && !inPiBrowserShell()) {
           showPiLoginError(
             errEl,
-            "Ouvre depuis Pi Browser → Develop → app Testnet « DAMIE CRYPTO SERVICE (DCS) » (bandeau jaune/noir), pas Chrome et pas en collant l’URL."
+            "Ouvrez cette page dans le Pi Browser, puis réessayez."
           );
           return;
         }
@@ -6350,7 +6297,7 @@
         if (!window.Pi || typeof window.Pi.authenticate !== "function") {
           showPiLoginError(
             errEl,
-            "SDK Pi indisponible. Ouvre l’app via Develop → Testnet (DCS), pas via l’URL seule."
+            "Connexion Pi indisponible. Ouvrez DCS dans le Pi Browser et réessayez."
           );
           return;
         }
@@ -6369,17 +6316,18 @@
         ) {
           showPiLoginError(
             errEl,
-            "Pi.init pas prêt. Attends 2 s puis retape Continuer avec Pi.\n" +
-              "Si aucun bandeau jaune/noir : Develop → touche l’app Testnet (DCS)."
+            "Connexion Pi en cours… Attendez 2 s puis réessayez."
           );
           try {
             if (window.DCS && DCS.pi && typeof DCS.pi.init === "function") {
               DCS.pi.init(
-                onTestnetSignin
-                  ? { forceNativeAppNetwork: true }
-                  : authOpts && authOpts.forceSandbox
-                    ? { forceSandbox: true }
-                    : undefined
+                inSandbox
+                  ? { forceSandbox: true }
+                  : onTestnetSignin
+                    ? { forceNativeAppNetwork: true }
+                    : authOpts && authOpts.forceSandbox
+                      ? { forceSandbox: true }
+                      : undefined
               );
             }
           } catch (eInitRetry) {}
@@ -6686,7 +6634,7 @@
             if (window.__dcsPiReady) return;
             showPiLoginError(
               err,
-              "Pi.init lent ou bloqué. Vérifie Develop → app Testnet (Netlify) → signin-testnet.html puis recharge."
+              "Connexion Pi lente. Rechargez la page dans le Pi Browser, puis réessayez."
             );
           }, 8000);
         }
