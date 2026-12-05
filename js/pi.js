@@ -160,9 +160,16 @@
   function mapPiClientError(msg) {
     var raw = String(msg || "");
     if (/status code 404|payment_not_found|Pi API 404/i.test(raw)) {
+      if (depositNetwork() === "testnet") {
+        return (
+          "Dépôt Testnet introuvable (404). Sur Netlify le backend doit utiliser " +
+          "PI_A2U_API_KEY (zasv), pas PI_API_KEY Mainnet. " +
+          "Redéployez pi-payment, puis Débloquer dépôt et réessayez."
+        );
+      }
       return (
-        "Dépôt Pi introuvable (404). Sur appdcs.com le backend doit utiliser " +
-        "PI_API_KEY Mainnet (kpjr), pas PI_A2U_API_KEY Testnet. " +
+        "Dépôt Mainnet introuvable (404). Sur appdcs.com le backend doit utiliser " +
+        "PI_API_KEY (kpjr), pas PI_A2U_API_KEY Testnet. " +
         "Redéployez pi-payment après correction, puis Débloquer dépôt."
       );
     }

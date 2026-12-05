@@ -719,6 +719,27 @@
         alert("Montant minimum de retrait : 0,0000001 PI.");
         return;
       }
+      var piAvail = 0;
+      try {
+        var piRow =
+          (DCS.wallet || []).find(function (w) {
+            return w && w.symbol === "PI";
+          }) || null;
+        piAvail = piRow ? Number(piRow.amount) || 0 : 0;
+      } catch (eBal) {}
+      if (!(piAvail >= amount)) {
+        setStatus(
+          "Solde DCS insuffisant (" + piAvail + " PI). Déposez d’abord via Pi Browser.",
+          true
+        );
+        alert(
+          "Solde DCS insuffisant (" +
+            piAvail +
+            " PI).\n\nAprès Allow Testnet le solde est 0 — " +
+            "il faut d’abord réussir « Déposer via Pi Browser », puis Retirer."
+        );
+        return;
+      }
       if (
         !confirm(
           "Retirer " +

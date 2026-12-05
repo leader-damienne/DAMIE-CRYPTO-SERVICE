@@ -17,42 +17,64 @@ function normalizeServerApiKey(raw: string) {
   return key;
 }
 
-function resolvePaymentApiKey(networkHint: string): {
+type ResolvedKey = {
   key: string;
   source: string;
   network: "mainnet" | "testnet";
-} {
+};
+
+function readTestnetKey(): ResolvedKey | null {
+  const key =
+    normalizeServerApiKey(Deno.env.get("PI_A2U_API_KEY") || "") ||
+    normalizeServerApiKey(Deno.env.get("PI_API_KEY_TESTNET") || "") ||
+    normalizeServerApiKey(Deno.env.get("PI_A2U_API_KEY_TESTNET") || "");
+  if (!key) return null;
+  const source = Deno.env.get("PI_A2U_API_KEY")
+    ? "PI_A2U_API_KEY"
+    : Deno.env.get("PI_API_KEY_TESTNET")
+      ? "PI_API_KEY_TESTNET"
+      : "PI_A2U_API_KEY_TESTNET";
+  return { key, source, network: "testnet" };
+}
+
+function readMainnetKey(): ResolvedKey | null {
+  const key =
+    normalizeServerApiKey(Deno.env.get("PI_API_KEY") || "") ||
+    normalizeServerApiKey(Deno.env.get("PI_NETWORK_API_KEY") || "") ||
+    normalizeServerApiKey(Deno.env.get("PI_A2U_API_KEY_MAINNET") || "");
+  if (!key) return null;
+  const source = Deno.env.get("PI_API_KEY")
+    ? "PI_API_KEY"
+    : Deno.env.get("PI_NETWORK_API_KEY")
+      ? "PI_NETWORK_API_KEY"
+      : "PI_A2U_API_KEY_MAINNET";
+  return { key, source, network: "mainnet" };
+}
+
+/**
+ * Choisit la clé d’approve/complete.
+ * - network=testnet|sandbox → PI_A2U_API_KEY (zasv / Netlify)
+ * - network=mainnet ou vide → PI_API_KEY (kpjr / appdcs.com)
+ * Jamais de fallback silencieux Testnet→Mainnet (sinon dépôt Netlify → 404).
+ */
+function resolvePaymentApiKey(networkHint: string): ResolvedKey {
   const wantTestnet =
     networkHint === "testnet" ||
     networkHint === "sandbox" ||
     networkHint === "piapps";
   if (wantTestnet) {
-    const testnetKey =
-      normalizeServerApiKey(Deno.env.get("PI_A2U_API_KEY") || "") ||
-      normalizeServerApiKey(Deno.env.get("PI_API_KEY_TESTNET") || "") ||
-      normalizeServerApiKey(Deno.env.get("PI_A2U_API_KEY_TESTNET") || "");
-    if (testnetKey) {
-      const source = Deno.env.get("PI_A2U_API_KEY")
-        ? "PI_A2U_API_KEY"
-        : Deno.env.get("PI_API_KEY_TESTNET")
-          ? "PI_API_KEY_TESTNET"
-          : "PI_A2U_API_KEY_TESTNET";
-      return { key: testnetKey, source, network: "testnet" };
-    }
+    const testnet = readTestnetKey();
+    if (testnet) return testnet;
+    return { key: "", source: "", network: "testnet" };
   }
-  const mainnetKey =
-    normalizeServerApiKey(Deno.env.get("PI_API_KEY") || "") ||
-    normalizeServerApiKey(Deno.env.get("PI_NETWORK_API_KEY") || "") ||
-    normalizeServerApiKey(Deno.env.get("PI_A2U_API_KEY_MAINNET") || "");
-  if (mainnetKey) {
-    const source = Deno.env.get("PI_API_KEY")
-      ? "PI_API_KEY"
-      : Deno.env.get("PI_NETWORK_API_KEY")
-        ? "PI_NETWORK_API_KEY"
-        : "PI_A2U_API_KEY_MAINNET";
-    return { key: mainnetKey, source, network: "mainnet" };
-  }
-  return { key: "", source: "", network: wantTestnet ? "testnet" : "mainnet" };
+  const mainnet = readMainnetKey();
+  if (mainnet) return mainnet;
+  return { key: "", source: "", network: "mainnet" };
+}
+
+function alternatePaymentKey(primary: ResolvedKey): ResolvedKey | null {
+  if (primary.network === "testnet") return readMainnetKey();
+  return readTestnetKey();
 }
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";
@@ -72,7 +94,28 @@ function json(body: Record<string, unknown>, status = 200) {
   });
 }
 
-async function piFetch(
+class PiApiHttpError extends Error {
+  status: number;
+  apiMsg: string;
+  constructor(status: number, apiMsg: string, message: string) {
+    super(message);
+    this.status = status;
+    this.apiMsg = apiMsg;
+  }
+}
+
+function isPaymentNotFoundError(err: unknown): boolean {
+  if (err instanceof PiApiHttpError) {
+    return (
+      err.status === 404 ||
+      /payment_not_found|not_found/i.test(err.apiMsg || err.message)
+    );
+  }
+  const msg = err instanceof Error ? err.message : String(err || "");
+  return /payment_not_found|Pi API 404|HTTP 404/i.test(msg);
+}
+
+async function piFetchOnce(
   path: string,
   method = "GET",
   body?: Record<string, unknown>,
@@ -107,27 +150,62 @@ async function piFetch(
       (data as { message?: string }).message ||
       `Pi API ${res.status}`;
     if (res.status === 401 || res.status === 403) {
-      throw new Error(
+      throw new PiApiHttpError(
+        res.status,
+        String(apiMsg),
         "Clé Pi refusée (" +
           apiMsg +
-          "). Mettez à jour PI_API_KEY avec la Server API Key Mainnet (app kpjr / appdcs.com), puis redéployez pi-payment."
+          "). Vérifiez PI_API_KEY (Mainnet kpjr) ou PI_A2U_API_KEY (Testnet zasv), puis redéployez pi-payment."
       );
     }
     if (
       res.status === 404 ||
       /payment_not_found|not_found/i.test(String(apiMsg))
     ) {
-      throw new Error(
+      throw new PiApiHttpError(
+        res.status,
+        String(apiMsg),
         "payment_not_found (HTTP " +
           res.status +
-          ") : la clé utilisée pour pi-payment n’est pas celle de l’app qui a créé le paiement. " +
-          "Dépôt Mainnet (appdcs.com / kpjr) → secret PI_API_KEY. " +
-          "Ne pas utiliser PI_A2U_API_KEY (Testnet zasv) pour les dépôts Mainnet."
+          ", réseau " +
+          keyNetwork +
+          ") : mauvaise clé pour ce paiement. " +
+          "Netlify/Testnet → PI_A2U_API_KEY ; appdcs.com/Mainnet → PI_API_KEY."
       );
     }
-    throw new Error(apiMsg);
+    throw new PiApiHttpError(res.status, String(apiMsg), String(apiMsg));
   }
   return data;
+}
+
+/**
+ * Appel Pi avec retry sur l’autre réseau si payment_not_found
+ * (clients sans hint network, ou cache front pré-b42).
+ */
+async function piFetch(
+  path: string,
+  method = "GET",
+  body?: Record<string, unknown>,
+  primary: ResolvedKey = { key: "", source: "", network: "mainnet" },
+  onResolved?: (used: ResolvedKey) => void
+) {
+  try {
+    const data = await piFetchOnce(
+      path,
+      method,
+      body,
+      primary.key,
+      primary.network
+    );
+    if (onResolved) onResolved(primary);
+    return data;
+  } catch (err) {
+    const alt = isPaymentNotFoundError(err) ? alternatePaymentKey(primary) : null;
+    if (!alt || !alt.key || alt.key === primary.key) throw err;
+    const data = await piFetchOnce(path, method, body, alt.key, alt.network);
+    if (onResolved) onResolved(alt);
+    return data;
+  }
 }
 
 async function getUser(req: Request) {
@@ -165,9 +243,10 @@ Deno.serve(async (req) => {
         (payload.metadata && (payload.metadata as { network?: string }).network) ||
         ""
     ).toLowerCase();
-    const resolved = resolvePaymentApiKey(networkHint);
-    const apiKey = resolved.key;
-    const keyNetwork = resolved.network;
+    let resolved = resolvePaymentApiKey(networkHint);
+    const rememberKey = (used: ResolvedKey) => {
+      resolved = used;
+    };
 
     /* Produit U2A actuel : dépôt wallet uniquement */
     if (kind && kind !== "deposit") {
@@ -179,7 +258,13 @@ Deno.serve(async (req) => {
     const db = admin();
 
     if (action === "approve") {
-      await piFetch(`/payments/${paymentId}/approve`, "POST", undefined, apiKey, keyNetwork);
+      await piFetch(
+        `/payments/${paymentId}/approve`,
+        "POST",
+        undefined,
+        resolved,
+        rememberKey
+      );
 
       await db.from("pi_payments").upsert(
         {
@@ -192,8 +277,9 @@ Deno.serve(async (req) => {
             stage: "approved",
             kind: "deposit",
             product: "deposit",
-            network: keyNetwork,
+            network: resolved.network,
             keySource: resolved.source || null,
+            networkHint: networkHint || null,
           },
         },
         { onConflict: "payment_id" }
@@ -204,7 +290,7 @@ Deno.serve(async (req) => {
         action: "approve",
         paymentId,
         kind: "deposit",
-        network: keyNetwork,
+        network: resolved.network,
       });
     }
 
@@ -224,7 +310,13 @@ Deno.serve(async (req) => {
         return json({ ok: true, action: "complete", already: true, amount: existingPay.amount });
       }
 
-      const payment = await piFetch(`/payments/${paymentId}`, "GET", undefined, apiKey, keyNetwork);
+      const payment = await piFetch(
+        `/payments/${paymentId}`,
+        "GET",
+        undefined,
+        resolved,
+        rememberKey
+      );
       const amount = Number((payment as { amount?: number }).amount);
       if (!(amount > 0)) {
         return json({ ok: false, error: "Montant Pi invalide (API)." }, 400);
@@ -258,7 +350,13 @@ Deno.serve(async (req) => {
         );
       }
 
-      await piFetch(`/payments/${paymentId}/complete`, "POST", { txid }, apiKey, keyNetwork);
+      await piFetch(
+        `/payments/${paymentId}/complete`,
+        "POST",
+        { txid },
+        resolved,
+        rememberKey
+      );
 
       await db.from("pi_payments").upsert(
         {
@@ -269,7 +367,12 @@ Deno.serve(async (req) => {
           txid,
           pi_username: piUid,
           completed_at: new Date().toISOString(),
-          meta: { payment, network: keyNetwork, keySource: resolved.source || null },
+          meta: {
+            payment,
+            network: resolved.network,
+            keySource: resolved.source || null,
+            networkHint: networkHint || null,
+          },
         },
         { onConflict: "payment_id" }
       );
@@ -292,7 +395,13 @@ Deno.serve(async (req) => {
         }, 500);
       }
 
-      return json({ ok: true, action: "complete", amount, credit, network: keyNetwork });
+      return json({
+        ok: true,
+        action: "complete",
+        amount,
+        credit,
+        network: resolved.network,
+      });
     }
 
     if (action === "cancel" || action === "incomplete") {
@@ -300,7 +409,13 @@ Deno.serve(async (req) => {
       let piCancelled = false;
       let piError = "";
       try {
-        await piFetch(`/payments/${paymentId}/cancel`, "POST", undefined, apiKey, keyNetwork);
+        await piFetch(
+          `/payments/${paymentId}/cancel`,
+          "POST",
+          undefined,
+          resolved,
+          rememberKey
+        );
         piCancelled = true;
       } catch (cancelErr) {
         piError =
@@ -323,8 +438,9 @@ Deno.serve(async (req) => {
             kind: "deposit",
             piCancelled,
             piError: piError || null,
-            network: keyNetwork,
+            network: resolved.network,
             keySource: resolved.source || null,
+            networkHint: networkHint || null,
           },
         },
         { onConflict: "payment_id" }
@@ -335,7 +451,7 @@ Deno.serve(async (req) => {
           ok: false,
           error:
             piError ||
-            "Impossible d’annuler le paiement Pi. Vérifiez PI_API_KEY (Server API Key Mainnet kpjr).",
+            "Impossible d’annuler le paiement Pi. Vérifiez la clé Server de l’app (Mainnet ou Testnet).",
         }, 500);
       }
 
@@ -345,7 +461,7 @@ Deno.serve(async (req) => {
         paymentId,
         piCancelled,
         cleared: true,
-        network: keyNetwork,
+        network: resolved.network,
       });
     }
 
