@@ -81,7 +81,8 @@ const ADMIN_USERS = String(Deno.env.get("DCS_ADMIN_USERNAMES") || "")
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
 const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") || "";
-const SIGNIN_TESTNET_URL = "https://appdcs.com/signin-testnet.html";
+const SIGNIN_TESTNET_URL =
+  "https://damie-crypto-service.netlify.app/signin-testnet.html";
 const USER_NOT_FOUND_FR =
   "Identifiant Pi non reconnu. Reconnectez-vous via le lien Testnet, puis réessayez.";
 

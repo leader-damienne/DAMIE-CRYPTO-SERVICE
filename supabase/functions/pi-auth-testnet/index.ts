@@ -312,6 +312,26 @@ Deno.serve(async (req) => {
     }
 
     const payload = await req.json();
+    /* Diagnostic client (sans token) — logs Supabase uniquement */
+    if (String(payload.action || "") === "diag") {
+      const origin = String(req.headers.get("origin") || "");
+      const referer = String(req.headers.get("referer") || "").slice(0, 180);
+      console.log(
+        JSON.stringify({
+          tag: "dcs_pi_diag",
+          step: String(payload.step || ""),
+          host: String(payload.host || ""),
+          href: String(payload.href || "").slice(0, 180),
+          build: String(payload.build || ""),
+          detail: payload.detail ?? null,
+          origin: origin.slice(0, 120),
+          referer,
+          ts: new Date().toISOString()
+        })
+      );
+      return json({ ok: true, action: "diag" });
+    }
+
     const accessToken = String(payload.accessToken || payload.access_token || "");
     if (!accessToken) {
       return json({ ok: false, error: "accessToken Pi manquant." }, 400);

@@ -15,10 +15,12 @@
 /signin-testnet.html
   Cache-Control: no-store, no-cache, must-revalidate
   Pragma: no-cache
+  Link: <https://damie-crypto-service.netlify.app/signin-testnet.html>; rel="canonical"
 
 /signin-testnet
   Cache-Control: no-store, no-cache, must-revalidate
   Pragma: no-cache
+  Link: <https://damie-crypto-service.netlify.app/signin-testnet.html>; rel="canonical"
 
 /js/*
   Cache-Control: no-store, no-cache, must-revalidate
