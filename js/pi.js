@@ -149,11 +149,35 @@
     return Promise.resolve("");
   }
 
+  /** Réseau U2A pour pi-payment : Mainnet kpjr par défaut (appdcs.com). */
+  function depositNetwork() {
+    try {
+      if (isTestnetEntry() || useSandbox()) return "testnet";
+    } catch (eNet) {}
+    return "mainnet";
+  }
+
+  function mapPiClientError(msg) {
+    var raw = String(msg || "");
+    if (/status code 404|payment_not_found|Pi API 404/i.test(raw)) {
+      return (
+        "Dépôt Pi introuvable (404). Sur appdcs.com le backend doit utiliser " +
+        "PI_API_KEY Mainnet (kpjr), pas PI_A2U_API_KEY Testnet. " +
+        "Redéployez pi-payment après correction, puis Débloquer dépôt."
+      );
+    }
+    return raw;
+  }
+
   function callPiBackend(action, body) {
     return getAccessToken().then(function (token) {
       if (!token) {
         return { ok: false, error: "Connectez-vous à DCS d'abord." };
       }
+      var payload = Object.assign(
+        { action: action, network: depositNetwork() },
+        body || {}
+      );
       return fetch(functionsUrl("pi-payment"), {
         method: "POST",
         headers: {
@@ -161,13 +185,15 @@
           Authorization: "Bearer " + token,
           apikey: cfg().supabaseAnonKey || ""
         },
-        body: JSON.stringify(Object.assign({ action: action }, body || {}))
+        body: JSON.stringify(payload)
       }).then(function (res) {
         return res.json().then(function (data) {
           if (!res.ok || !data.ok) {
             return {
               ok: false,
-              error: (data && data.error) || "Erreur serveur Pi (" + res.status + ")"
+              error: mapPiClientError(
+                (data && data.error) || "Erreur serveur Pi (" + res.status + ")"
+              )
             };
           }
           return data;
@@ -303,6 +329,7 @@
     var paymentId = payment.identifier;
     var amount = Number(payment.amount) || 0;
     var memo = payment.memo || DEPOSIT_PRODUCT.memoPrefix;
+    var network = depositNetwork();
     var txid =
       payment.transaction && payment.transaction.txid
         ? payment.transaction.txid
@@ -314,7 +341,8 @@
         paymentId: paymentId,
         amount: amount,
         memo: memo,
-        kind: DEPOSIT_PRODUCT.kind
+        kind: DEPOSIT_PRODUCT.kind,
+        network: network
       });
     }
 
@@ -323,7 +351,8 @@
       paymentId: paymentId,
       amount: amount,
       memo: memo,
-      kind: DEPOSIT_PRODUCT.kind
+      kind: DEPOSIT_PRODUCT.kind,
+      network: network
     })
       .then(function (apr) {
         if (!apr || !apr.ok) {
@@ -337,7 +366,8 @@
           paymentId: paymentId,
           txid: txid,
           amount: amount,
-          kind: DEPOSIT_PRODUCT.kind
+          kind: DEPOSIT_PRODUCT.kind,
+          network: network
         }).then(function (done) {
           if (!done || !done.ok) return clearStuck();
           return done;
@@ -572,12 +602,14 @@
 
     var memo =
       DEPOSIT_PRODUCT.memoPrefix + " " + String(DCS.user.id).slice(0, 8);
+    var network = depositNetwork();
     var metadata = {
       app: DEPOSIT_PRODUCT.app,
       product: DEPOSIT_PRODUCT.kind,
       kind: DEPOSIT_PRODUCT.kind,
       userId: DCS.user.id,
-      amount: amt
+      amount: amt,
+      network: network
     };
 
     /* init sandbox (config PiApps) puis auth payments — pas de query URL */
@@ -598,6 +630,9 @@
           function finish(result) {
             if (settled) return;
             settled = true;
+            if (result && result.error) {
+              result.error = mapPiClientError(result.error);
+            }
             resolve(result);
           }
           Pi.createPayment(
@@ -613,6 +648,7 @@
                   amount: amt,
                   memo: memo,
                   kind: DEPOSIT_PRODUCT.kind,
+                  network: network,
                   metadata: metadata
                 })
                   .then(function (res) {
@@ -622,13 +658,14 @@
                         paymentId: paymentId,
                         amount: amt,
                         memo: memo,
-                        kind: DEPOSIT_PRODUCT.kind
+                        kind: DEPOSIT_PRODUCT.kind,
+                        network: network
                       }).then(function () {
                         finish({
                           ok: false,
                           error:
                             (res && res.error) ||
-                            "Approve échoué. Vérifiez PI_API_KEY (clé Server de l’app PiApps) dans Supabase."
+                            "Approve échoué. Vérifiez PI_API_KEY (clé Server Mainnet kpjr) dans Supabase."
                         });
                       });
                     }
@@ -638,7 +675,8 @@
                       paymentId: paymentId,
                       amount: amt,
                       memo: memo,
-                      kind: DEPOSIT_PRODUCT.kind
+                      kind: DEPOSIT_PRODUCT.kind,
+                      network: network
                     }).then(function () {
                       finish({
                         ok: false,
@@ -653,6 +691,7 @@
                   txid: txid,
                   amount: amt,
                   kind: DEPOSIT_PRODUCT.kind,
+                  network: network,
                   metadata: metadata
                 })
                   .then(function (res) {
@@ -663,7 +702,8 @@
                         paymentId: paymentId,
                         amount: amt,
                         memo: memo,
-                        kind: DEPOSIT_PRODUCT.kind
+                        kind: DEPOSIT_PRODUCT.kind,
+                        network: network
                       }).then(function () {
                         finish({ ok: false, error: errMsg });
                       });
@@ -687,7 +727,8 @@
               onCancel: function (paymentId) {
                 callPiBackend("cancel", {
                   paymentId: paymentId,
-                  kind: DEPOSIT_PRODUCT.kind
+                  kind: DEPOSIT_PRODUCT.kind,
+                  network: network
                 });
                 finish({
                   ok: false,
@@ -715,7 +756,7 @@
             error: "Ouvrez DCS dans le Pi Browser pour payer en Pi."
           };
         }
-        return { ok: false, error: msg };
+        return { ok: false, error: mapPiClientError(msg) };
       });
   }
 
