@@ -10,11 +10,11 @@ window.DCS_CONFIG = {
    * Dans Developer Portal → Production URL : une de ces URLs (idéalement appdcs.com).
    */
   piNetBaseUrl: "https://damiecryptoservi2345.pinet.com/",
-  /* true = Pi.init({ sandbox:true }) (sandbox.minepi.com) — PAS l’app Testnet Develop.
-   * A2U Testnet : signin-testnet.html → réseau natif de l’app (sandbox:false).
+  /* false = Mainnet natif sur appdcs.com (app kpjr).
+   * Netlify / signin-testnet / Sandbox restent gérés au boot ci-dessous.
    * Override : ?piSandbox=0|1
    */
-  piSandbox: true,
+  piSandbox: false,
   /* true = auth Pi + dépôt Pi SDK ; mode listing Ecosystem */
   piEcosystemMode: true
 };
@@ -68,6 +68,20 @@ window.DCS_CONFIG = {
         window.__dcsPiSandboxForced = false;
         window.DCS_CONFIG.piSandbox = false;
       }
+      return;
+    }
+
+    /* appdcs.com = app Mainnet kpjr → jamais sandbox SDK */
+    var isMainnetHost =
+      host === "appdcs.com" || host === "www.appdcs.com";
+    if (isMainnetHost && flag !== "1" && flag !== "true") {
+      localStorage.removeItem("dcs_pi_sandbox");
+      sessionStorage.removeItem("dcs_pi_sandbox");
+      localStorage.removeItem("dcs_testnet_entry");
+      sessionStorage.removeItem("dcs_testnet_entry");
+      window.__dcsTestnetEntry = false;
+      window.__dcsPiSandboxForced = false;
+      window.DCS_CONFIG.piSandbox = false;
       return;
     }
 
