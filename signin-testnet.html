@@ -5,38 +5,67 @@
   <meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate, max-age=0" />
   <meta http-equiv="Pragma" content="no-cache" />
   <meta http-equiv="Expires" content="0" />
-  <!-- Rester sur l’hôte courant (appdcs.com marche dans Pi Browser ; ne PAS forcer Netlify). -->
-  <link rel="canonical" href="https://appdcs.com/signin-testnet.html" />
-  <meta name="dcs-build" content="39" />
+  <!-- zasv Testnet = hôte Netlify (PAS appdcs/Mainnet). Canonical dynamique ci-dessous. -->
+  <link id="dcs-canonical" rel="canonical" href="https://damie-crypto-service.netlify.app/signin-testnet.html" />
+  <meta name="dcs-build" content="40" />
   <script>
-    try {
-      if (navigator.serviceWorker) {
-        navigator.serviceWorker.getRegistrations().then(function (regs) {
-          regs.forEach(function (r) { try { r.unregister(); } catch (e) {} });
-        });
-      }
-      if (window.caches && caches.keys) {
-        caches.keys().then(function (keys) {
-          keys.forEach(function (k) { try { caches.delete(k); } catch (e2) {} });
-        });
-      }
-    } catch (eSw) {}
-    try {
-      /*
-       * Parcours fiable : appdcs.com/signin-testnet (seul domaine qui marche
-       * pour Damienne dans Pi Browser). Ne plus rediriger vers Netlify.
-       */
-      localStorage.setItem("dcs_testnet_entry", "1");
-      sessionStorage.setItem("dcs_testnet_entry", "1");
-      localStorage.removeItem("dcs_pi_sandbox");
-      sessionStorage.removeItem("dcs_pi_sandbox");
-      window.__dcsTestnetEntry = true;
-      window.__dcsPiSandboxForced = false;
-      window.__dcsBuild = "39";
-    } catch (e) {}
+    (function () {
+      try {
+        /* Forcer l’identité d’hôte AVANT Pi.init (Netlify Edge injecte sinon canonical→appdcs). */
+        var path = String(location.pathname || "/signin-testnet.html");
+        if (!/signin-testnet/i.test(path)) path = "/signin-testnet.html";
+        var selfUrl = location.origin + path.replace(/\/$/, "") + (/\.html$/i.test(path) ? "" : ".html");
+        if (!/\.html$/i.test(selfUrl) && /signin-testnet\/?$/i.test(path)) {
+          selfUrl = location.origin + "/signin-testnet.html";
+        }
+        selfUrl = location.origin + "/signin-testnet.html";
+        var link = document.getElementById("dcs-canonical");
+        if (!link) {
+          link = document.createElement("link");
+          link.id = "dcs-canonical";
+          link.rel = "canonical";
+          (document.head || document.documentElement).appendChild(link);
+        }
+        link.setAttribute("href", selfUrl);
+
+        /*
+         * appdcs.com = Mainnet kpjr. Pour Testnet zasv, basculer sur Netlify
+         * (Production URL Testnet), sans rester sur le hostname Mainnet.
+         */
+        var h = String(location.hostname || "").toLowerCase();
+        if (h === "appdcs.com" || h === "www.appdcs.com") {
+          var q = String(location.search || "") + String(location.hash || "");
+          location.replace(
+            "https://damie-crypto-service.netlify.app/signin-testnet.html" + q
+          );
+          return;
+        }
+      } catch (eCanon) {}
+      try {
+        if (navigator.serviceWorker) {
+          navigator.serviceWorker.getRegistrations().then(function (regs) {
+            regs.forEach(function (r) { try { r.unregister(); } catch (e) {} });
+          });
+        }
+        if (window.caches && caches.keys) {
+          caches.keys().then(function (keys) {
+            keys.forEach(function (k) { try { caches.delete(k); } catch (e2) {} });
+          });
+        }
+      } catch (eSw) {}
+      try {
+        localStorage.setItem("dcs_testnet_entry", "1");
+        sessionStorage.setItem("dcs_testnet_entry", "1");
+        localStorage.removeItem("dcs_pi_sandbox");
+        sessionStorage.removeItem("dcs_pi_sandbox");
+        window.__dcsTestnetEntry = true;
+        window.__dcsPiSandboxForced = false;
+        window.__dcsBuild = "40";
+      } catch (e) {}
+    })();
   </script>
-  <script src="js/sandbox-boot.js?v=b39"></script>
-  <script src="js/gate.js?v=b39"></script>
+  <script src="js/sandbox-boot.js?v=b40"></script>
+  <script src="js/gate.js?v=b40"></script>
 
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
   <meta name="robots" content="noindex,nofollow" />
@@ -45,7 +74,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'" /><noscript><link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" /></noscript>
-  <link rel="stylesheet" href="css/style.css?v=b39" />
+  <link rel="stylesheet" href="css/style.css?v=b40" />
 </head>
 <body>
   <div class="ticker"><div class="ticker-track" id="ticker-track"></div></div>
@@ -77,7 +106,7 @@
         Ouvrez cette page dans le <strong>Pi Browser</strong>, puis appuyez sur Continuer avec Pi.
       </p>
       <p id="signin-error" class="auth-error" hidden style="margin-top:0.5rem"></p>
-      <p id="dcs-build-stamp" style="font-size:0.7rem;color:var(--muted);margin-top:1rem;opacity:0.7">build 39</p>
+      <p id="dcs-build-stamp" style="font-size:0.7rem;color:var(--muted);margin-top:1rem;opacity:0.7">build 40</p>
       <form id="signin-form" autocomplete="on" hidden></form>
     </div>
   </main>
@@ -101,12 +130,68 @@
               t: Date.now(),
               step: step,
               detail: detail || null,
-              build: "39",
+              build: "40",
               host: String(location.hostname || "")
             });
           } catch (eT) {}
+          /* Beacon diagnostic serveur (sans secrets / tokens) */
+          try {
+            if (
+              step === "boot" ||
+              step === "sdk-missing" ||
+              step === "init-ok" ||
+              step === "init-fail" ||
+              step === "authenticate-call" ||
+              step === "authenticate-fail"
+            ) {
+              var base =
+                (window.DCS_CONFIG && window.DCS_CONFIG.supabaseUrl) ||
+                "https://ednllwrfxkoouqparqjx.supabase.co";
+              var anon =
+                (window.DCS_CONFIG && window.DCS_CONFIG.supabaseAnonKey) ||
+                "sb_publishable_roPk4hoMqF5V7aczuOknjQ_Qch20W1z";
+              var safeDetail = null;
+              if (detail && typeof detail === "object") {
+                safeDetail = {
+                  scopes: detail.scopes || undefined,
+                  ready: detail.ready,
+                  sandbox: detail.sandbox,
+                  canonical: detail.canonical
+                    ? String(detail.canonical).slice(0, 120)
+                    : undefined,
+                  href: detail.href
+                    ? String(detail.href).slice(0, 120)
+                    : undefined
+                };
+              } else if (detail != null) {
+                safeDetail = String(detail).slice(0, 120);
+              }
+              fetch(String(base).replace(/\/$/, "") + "/functions/v1/pi-auth-testnet", {
+                method: "POST",
+                headers: {
+                  "Content-Type": "application/json",
+                  Authorization: "Bearer " + anon,
+                  apikey: anon
+                },
+                body: JSON.stringify({
+                  action: "diag",
+                  step: step,
+                  host: String(location.hostname || ""),
+                  href: String(location.href || "").slice(0, 180),
+                  build: "40",
+                  detail: safeDetail
+                }),
+                keepalive: true
+              }).catch(function () {});
+            }
+          } catch (eB) {}
         };
-        window.__dcsPiLog("boot", { href: String(location.href || "") });
+        window.__dcsPiLog("boot", {
+          href: String(location.href || ""),
+          canonical: document.getElementById("dcs-canonical")
+            ? document.getElementById("dcs-canonical").href
+            : ""
+        });
         if (!window.Pi || typeof window.Pi.init !== "function") {
           window.__dcsPiLog("sdk-missing");
           return;
@@ -130,11 +215,11 @@
     })();
   </script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="js/config.js?v=b39"></script>
-  <script src="js/data.js?v=b39"></script>
-  <script src="js/backend.js?v=b39"></script>
-  <script src="js/pi.js?v=b39"></script>
-  <script src="js/i18n.js?v=b39"></script>
-  <script src="js/app.js?v=b39"></script>
+  <script src="js/config.js?v=b40"></script>
+  <script src="js/data.js?v=b40"></script>
+  <script src="js/backend.js?v=b40"></script>
+  <script src="js/pi.js?v=b40"></script>
+  <script src="js/i18n.js?v=b40"></script>
+  <script src="js/app.js?v=b40"></script>
 </body>
 </html>

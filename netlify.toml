@@ -8,7 +8,20 @@
     Content-Type = "text/plain; charset=utf-8"
     Cache-Control = "no-store"
 
-# Ne PAS rediriger appdcs → Netlify : seul appdcs.com marche dans Pi Browser.
+# Testnet zasv = Netlify. appdcs.com/signin-testnet → Netlify (hostname Mainnet ≠ zasv).
+[[redirects]]
+  from = "/signin-testnet"
+  to = "https://damie-crypto-service.netlify.app/signin-testnet.html"
+  status = 302
+  force = true
+  conditions = {Host = ["appdcs.com", "www.appdcs.com"]}
+
+[[redirects]]
+  from = "/signin-testnet.html"
+  to = "https://damie-crypto-service.netlify.app/signin-testnet.html"
+  status = 302
+  force = true
+  conditions = {Host = ["appdcs.com", "www.appdcs.com"]}
 
 [[redirects]]
   from = "/signin"
@@ -67,12 +80,15 @@
   [headers.values]
     Cache-Control = "no-store, no-cache, must-revalidate"
     Pragma = "no-cache"
+    # Écraser le Link canonical Netlify→appdcs (casse Allow Testnet zasv)
+    Link = "<https://damie-crypto-service.netlify.app/signin-testnet.html>; rel=\"canonical\""
 
 [[headers]]
   for = "/signin-testnet"
   [headers.values]
     Cache-Control = "no-store, no-cache, must-revalidate"
     Pragma = "no-cache"
+    Link = "<https://damie-crypto-service.netlify.app/signin-testnet.html>; rel=\"canonical\""
 
 [[headers]]
   for = "/js/*"

@@ -120,7 +120,7 @@ Avant le deploy auth : exécuter **`supabase/pi-uid-testnet.sql`** (colonnes `pi
 
 ### UI admin
 
-1. 5 Pioneers ouvrent **`https://appdcs.com/signin-testnet.html`** (Pi Browser) → **Allow** → `pi_uid_testnet` renseigné  
+1. 5 Pioneers ouvrent **`https://damie-crypto-service.netlify.app/signin-testnet.html`** (Pi Browser) → **Allow** → `pi_uid_testnet` renseigné  
    (testeurs : cette page seulement — **pas** `admin-a2u.html`)
 2. Damienne seule ouvre `https://appdcs.com/admin-a2u.html` (connectée DCS)
 3. Secret admin → **Vérifier la config** (API key + seed OK) → **Rafraîchir progression**

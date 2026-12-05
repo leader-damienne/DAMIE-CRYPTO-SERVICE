@@ -29,8 +29,8 @@ window.DCS_CONFIG = {
     var isTestnetPage =
       /signin-testnet\.html$/i.test(path) || /\/signin-testnet\/?$/i.test(path);
     /*
-     * Entrée Testnet : page signin-testnet (sur appdcs.com — seul hôte fiable
-     * dans Pi Browser) OU hôte Netlify / sous-domaine test.* si présents.
+     * Entrée Testnet : page signin-testnet sur hôte Netlify (zasv) —
+     * pas appdcs.com (Mainnet kpjr). Sous-domaine test.* si présent.
      */
     var isTestnetHost =
       /damie-crypto-service\.netlify\.app$/i.test(host) ||
