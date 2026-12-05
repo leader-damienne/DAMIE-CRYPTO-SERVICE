@@ -515,7 +515,7 @@
           return {
             ok: false,
             error:
-              "Auth Pi 404 : URL ou mode sandbox incorrect. Dans App Studio utilisez l’URL Netlify avec piSandbox=false."
+              "Connexion Pi impossible. Ouvrez DCS dans le Pi Browser et réessayez."
           };
         }
         if (/Pi Browser|indisponible|not available|undefined|sdk\.minepi/i.test(msg) || !global.Pi) {
