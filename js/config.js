@@ -28,8 +28,14 @@ window.DCS_CONFIG = {
     var flag = qp.get("piSandbox") || qp.get("sandbox");
     var isTestnetPage =
       /signin-testnet\.html$/i.test(path) || /\/signin-testnet\/?$/i.test(path);
-    /* Hôte Netlify = app Develop Testnet (zasv). Pas appdcs.com (Mainnet). */
-    var isTestnetHost = /damie-crypto-service\.netlify\.app$/i.test(host);
+    /*
+     * Entrée Testnet : page signin-testnet (sur appdcs.com — seul hôte fiable
+     * dans Pi Browser) OU hôte Netlify / sous-domaine test.* si présents.
+     */
+    var isTestnetHost =
+      /damie-crypto-service\.netlify\.app$/i.test(host) ||
+      /^test(\.|-)/i.test(host) ||
+      host === "test.appdcs.com";
     var inSandbox = false;
     try {
       if (/sandbox\.minepi\.com$/i.test(host)) inSandbox = true;
