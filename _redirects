@@ -1,4 +1,6 @@
 # Cloudflare Pages — redirects (équivalent netlify.toml)
+# Pas de Host= / 302! ici : syntaxe Netlify rejetée par Workers Builds.
+# Redirect appdcs → Netlify Testnet = JS dans signin-testnet.html + conditions Host dans netlify.toml.
 
 # Auth / pages courtes (query string conservée par défaut CF/Netlify)
 /signin   /signin.html   200

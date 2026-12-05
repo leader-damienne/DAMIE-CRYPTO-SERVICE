@@ -1,11 +1,25 @@
 <!DOCTYPE html>
 <html lang="fr">
 <head>
+  <meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate" />
+  <meta http-equiv="Pragma" content="no-cache" />
   <script>
     try {
-      /* Entrée app Testnet Develop (App Network = Testnet) :
-         Ne PAS forcer Pi.init({ sandbox:true }) → sinon uid sandbox/Mainnet
-         (connu de PI_API_KEY, A2U indisponible) au lieu de l’uid de l’app Testnet. */
+      /*
+       * App Testnet zasv = Production URL Netlify (doc Pi : hostname = app).
+       * appdcs.com = Mainnet kpjr → Allow Mainnet / mauvais uid A2U.
+       * Rediriger avant tout boot pour forcer le bon réseau Pi.
+       */
+      var h = String(location.hostname || "").toLowerCase();
+      if (h === "appdcs.com" || h === "www.appdcs.com") {
+        var q = String(location.search || "") + String(location.hash || "");
+        location.replace(
+          "https://damie-crypto-service.netlify.app/signin-testnet.html" + q
+        );
+      }
+    } catch (eHost) {}
+    try {
+      /* Entrée Testnet native : Pi.init({ sandbox:false }) — pas sandbox SDK. */
       localStorage.setItem("dcs_testnet_entry", "1");
       sessionStorage.setItem("dcs_testnet_entry", "1");
       localStorage.removeItem("dcs_pi_sandbox");
@@ -66,11 +80,11 @@
   </footer>
   <script src="https://sdk.minepi.com/pi-sdk.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="js/config.js?v=login13"></script>
-  <script src="js/data.js?v=login12"></script>
-  <script src="js/backend.js?v=login12"></script>
-  <script src="js/pi.js?v=login13"></script>
-  <script src="js/i18n.js?v=login12"></script>
-  <script src="js/app.js?v=login13"></script>
+  <script src="js/config.js?v=allow1"></script>
+  <script src="js/data.js?v=allow1"></script>
+  <script src="js/backend.js?v=allow1"></script>
+  <script src="js/pi.js?v=allow1"></script>
+  <script src="js/i18n.js?v=allow1"></script>
+  <script src="js/app.js?v=allow1"></script>
 </body>
 </html>

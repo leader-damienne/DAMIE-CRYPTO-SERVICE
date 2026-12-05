@@ -6059,7 +6059,7 @@
         return true;
       }
       var ua = navigator.userAgent || "";
-      if (/PiBrowser|PiNetwork|pinetwork/i.test(ua)) return true;
+      if (/PiBrowser|PiNetwork|pinetwork|Pi Browser/i.test(ua)) return true;
       var host = String(location.hostname || "").toLowerCase();
       if (/\.pinet\.com$/i.test(host) || host.indexOf("pinet.com") >= 0) {
         return true;
@@ -6086,11 +6086,20 @@
       } catch (eAo) {}
       /* Develop / App Studio ouvrent souvent en iframe */
       if (window.parent && window.parent !== window) return true;
+      /* SDK prêt = shell Pi même si UA générique */
+      if (
+        window.Pi &&
+        typeof window.Pi.authenticate === "function" &&
+        (typeof window.Pi.nativeFeaturesList === "function" ||
+          window.__dcsPiReady === true)
+      ) {
+        return true;
+      }
     } catch (eShell) {}
     return false;
   }
 
-  function showPiLoginError(errEl, msg) {
+  function showPiLoginError(errEl, msg, soft) {
     const text =
       msg || "Connexion Pi impossible. Ouvrez cette page dans le Pi Browser.";
     var target =
@@ -6101,17 +6110,19 @@
       target.hidden = false;
       target.removeAttribute("hidden");
       target.style.display = "block";
-      target.style.color = "#f6465d";
-      target.style.fontWeight = "600";
+      target.style.color = soft ? "var(--gold-muted)" : "#f6465d";
+      target.style.fontWeight = soft ? "500" : "600";
       target.style.whiteSpace = "pre-wrap";
       target.textContent = text;
       try {
         target.scrollIntoView({ behavior: "smooth", block: "nearest" });
       } catch (eScroll) {}
     }
-    try {
-      showToast("Connexion Pi", text);
-    } catch (eToast) {}
+    if (!soft) {
+      try {
+        showToast("Connexion Pi", text);
+      } catch (eToast) {}
+    }
   }
 
   /**
@@ -6194,30 +6205,26 @@
       target.disabled = true;
       target.textContent = "Connexion Pi…";
     }
-    var timedOut = false;
     try {
-      const result = await Promise.race([
-        DCS.auth.loginWithPi(authPromise),
-        new Promise(function (resolve) {
-          setTimeout(function () {
-            timedOut = true;
-            resolve({
-              ok: false,
-              error: "Connexion Pi trop longue. Réessayez dans le Pi Browser."
-            });
-          }, 12000);
-        })
-      ]);
+      /*
+       * Ne PAS race-timeout l’Allow (12 s tuait le dialogue Pi et affichait
+       * un faux échec rouge). Attendre le consentement utilisateur + backend.
+       */
+      const result = await DCS.auth.loginWithPi(authPromise);
       if (!result || !result.ok) {
-        showPiLoginError(
-          errEl,
+        var failMsg =
           (result && result.error) ||
-            "Connexion Pi impossible. Ouvrez cette page dans le Pi Browser."
-        );
+          "Connexion Pi impossible. Réessayez.";
+        /* Neutraliser jargon technique remonté du backend */
+        if (
+          /Develop|bandeau|Sandbox|Netlify|Chrome|Pi Utilities|piSandbox|A2U/i.test(
+            failMsg
+          )
+        ) {
+          failMsg = "Connexion Pi impossible. Réessayez.";
+        }
+        showPiLoginError(errEl, failMsg);
         return result || { ok: false };
-      }
-      if (timedOut) {
-        /* course gagnée trop tard — ignorer */
       }
       try {
         updateAuthNav();
@@ -6316,7 +6323,8 @@
         ) {
           showPiLoginError(
             errEl,
-            "Connexion Pi en cours… Attendez 2 s puis réessayez."
+            "Connexion Pi en cours… Réessayez dans un instant.",
+            true
           );
           try {
             if (window.DCS && DCS.pi && typeof DCS.pi.init === "function") {
@@ -6624,20 +6632,63 @@
         setupBanner.hidden = false;
         setupBanner.textContent = DCS.backend.setupMessage();
       }
-      /* Si Pi.init reste silencieux : message visible, pas un gel muet */
+      /* Préparer Pi.init avant le 1er clic (Allow exige geste + init déjà prêt) */
       try {
-        if (
+        var btnPi = document.getElementById("pi-login-btn");
+        var forceNativeInit =
           /signin-testnet\.html$/i.test(String(location.pathname || "")) ||
-          document.getElementById("pi-login-btn")
-        ) {
-          setTimeout(function () {
-            if (window.__dcsPiReady) return;
-            showPiLoginError(
-              err,
-              "Connexion Pi lente. Rechargez la page dans le Pi Browser, puis réessayez."
-            );
-          }, 8000);
+          window.__dcsTestnetEntry === true ||
+          /damie-crypto-service\.netlify\.app$/i.test(
+            String(location.hostname || "")
+          );
+        if (btnPi) {
+          btnPi.disabled = true;
+          btnPi.textContent = "Connexion Pi en cours…";
         }
+        if (window.DCS && DCS.pi && typeof DCS.pi.init === "function") {
+          DCS.pi
+            .init(
+              forceNativeInit
+                ? { forceNativeAppNetwork: true }
+                : undefined
+            )
+            .then(function () {
+              if (btnPi) {
+                btnPi.disabled = false;
+                btnPi.textContent = "Continuer avec Pi";
+              }
+              if (err) {
+                err.hidden = true;
+                err.textContent = "";
+              }
+            })
+            .catch(function () {
+              if (btnPi) {
+                btnPi.disabled = false;
+                btnPi.textContent = "Continuer avec Pi";
+              }
+              showPiLoginError(
+                err,
+                "Connexion Pi indisponible. Ouvrez cette page dans le Pi Browser.",
+                true
+              );
+            });
+        } else if (btnPi) {
+          btnPi.disabled = false;
+          btnPi.textContent = "Continuer avec Pi";
+        }
+        setTimeout(function () {
+          if (window.__dcsPiReady) return;
+          if (btnPi) {
+            btnPi.disabled = false;
+            btnPi.textContent = "Continuer avec Pi";
+          }
+          showPiLoginError(
+            err,
+            "Connexion Pi en cours… Réessayez.",
+            true
+          );
+        }, 15000);
       } catch (eInitWatch) {}
       return;
     }

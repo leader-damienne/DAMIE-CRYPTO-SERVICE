@@ -8,6 +8,21 @@
     Content-Type = "text/plain; charset=utf-8"
     Cache-Control = "no-store"
 
+# appdcs.com/signin-testnet → hôte Production URL Testnet (zasv) — AVANT rewrite 200
+[[redirects]]
+  from = "/signin-testnet"
+  to = "https://damie-crypto-service.netlify.app/signin-testnet.html"
+  status = 302
+  force = true
+  conditions = {Host = ["appdcs.com", "www.appdcs.com"]}
+
+[[redirects]]
+  from = "/signin-testnet.html"
+  to = "https://damie-crypto-service.netlify.app/signin-testnet.html"
+  status = 302
+  force = true
+  conditions = {Host = ["appdcs.com", "www.appdcs.com"]}
+
 [[redirects]]
   from = "/signin"
   to = "/signin.html"
@@ -58,6 +73,25 @@
   [headers.values]
     Content-Type = "text/plain; charset=utf-8"
     Cache-Control = "public, max-age=300"
+
+# Auth Testnet : pas de cache Pi Browser / CDN (évite vieux messages rouge)
+[[headers]]
+  for = "/signin-testnet.html"
+  [headers.values]
+    Cache-Control = "no-store, no-cache, must-revalidate"
+    Pragma = "no-cache"
+
+[[headers]]
+  for = "/signin-testnet"
+  [headers.values]
+    Cache-Control = "no-store, no-cache, must-revalidate"
+    Pragma = "no-cache"
+
+[[headers]]
+  for = "/js/*"
+  [headers.values]
+    Cache-Control = "no-store, no-cache, must-revalidate"
+    Pragma = "no-cache"
 
 # Ancienne arborescence imbriquée → site racine
 [[redirects]]
