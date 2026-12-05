@@ -3,7 +3,8 @@
   "use strict";
 
   var SECRET_KEY = "dcs_a2u_admin_secret";
-  var SIGNIN_TESTNET = "https://appdcs.com/signin-testnet.html";
+  var SIGNIN_TESTNET =
+    "https://damie-crypto-service.netlify.app/signin-testnet.html";
 
   function cfg() {
     return window.DCS_CONFIG || {};
