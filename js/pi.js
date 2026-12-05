@@ -778,6 +778,7 @@
     useSandbox: useSandbox,
     isTestnetEntry: isTestnetEntry,
     markTestnetEntry: markTestnetEntry,
+    handleIncompletePayment: onIncompletePaymentFound,
     callBackend: callPiBackend,
     startEarlyPiAuth: startEarlyPiAuth,
     DEPOSIT_PRODUCT: DEPOSIT_PRODUCT

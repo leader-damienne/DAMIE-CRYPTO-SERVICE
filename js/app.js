@@ -6233,7 +6233,10 @@
             resolve({
               ok: false,
               error:
-                "Allow n’est pas apparu (12 s). Vérifie : 1) bandeau Testnet jaune/noir, 2) Develop → app Testnet (DCS / Netlify) → signin-testnet.html, 3) retape Continuer avec Pi."
+                "Allow n’est pas apparu (12 s).\n" +
+                "Cause fréquente : page ouverte par URL, sans app Develop.\n" +
+                "Fais : Pi Browser → Develop → touche « DAMIE CRYPTO SERVICE (DCS) » Testnet (bandeau jaune/noir obligatoire) → Continuer avec Pi.\n" +
+                "Ne colle pas l’URL Netlify dans la barre d’adresse."
             });
           }, 12000);
         })
@@ -6298,7 +6301,7 @@
         if (hosted && !inPiBrowserShell()) {
           showPiLoginError(
             errEl,
-            "Ouvre cette page depuis le Pi Browser → Develop → app Testnet (bandeau jaune/noir), pas depuis Chrome/Safari."
+            "Ouvre depuis Pi Browser → Develop → app Testnet « DAMIE CRYPTO SERVICE (DCS) » (bandeau jaune/noir), pas Chrome et pas en collant l’URL."
           );
           return;
         }
@@ -6318,14 +6321,23 @@
         if (!window.Pi || typeof window.Pi.authenticate !== "function") {
           showPiLoginError(
             errEl,
-            "SDK Pi indisponible. Recharge dans le Pi Browser (app Testnet Develop)."
+            "SDK Pi indisponible. Ouvre l’app via Develop → Testnet (DCS), pas via l’URL seule."
           );
           return;
         }
-        if (!window.__dcsPiReady) {
+        /*
+         * Allow exige le geste utilisateur + Pi.init déjà aligné.
+         * Un initPi().then(authenticate) casse le geste → Allow n’apparaît jamais.
+         */
+        var wantSandbox = onTestnetSignin ? false : !!(authOpts && authOpts.forceSandbox);
+        if (
+          !window.__dcsPiReady ||
+          window.__dcsPiInitSandbox !== wantSandbox
+        ) {
           showPiLoginError(
             errEl,
-            "Pi.init pas prêt. Attends 2 s puis retape Continuer avec Pi. Si ça continue : Develop → app Testnet (Netlify) → signin-testnet.html"
+            "Pi.init pas prêt. Attends 2 s puis retape Continuer avec Pi.\n" +
+              "Si aucun bandeau jaune/noir : Develop → touche l’app Testnet (DCS)."
           );
           try {
             if (window.DCS && DCS.pi && typeof DCS.pi.init === "function") {
@@ -6342,16 +6354,25 @@
         }
         var started = null;
         try {
-          if (window.DCS && DCS.pi && typeof DCS.pi.authenticate === "function") {
-            started = DCS.pi.authenticate(
-              ["username", "payments", "wallet_address"],
-              authOpts
-            );
-          } else {
-            started = Promise.reject(
-              new Error("Module Pi DCS non prêt. Rechargez la page.")
-            );
+          if (onTestnetSignin && window.DCS && DCS.pi && DCS.pi.markTestnetEntry) {
+            DCS.pi.markTestnetEntry();
           }
+          /* Appel synchrone dans le clic — pas de initPi().then(...) (casse le geste → pas d’Allow). */
+          started = window.Pi.authenticate(
+            ["username", "payments", "wallet_address"],
+            function (payment) {
+              try {
+                if (
+                  window.DCS &&
+                  DCS.pi &&
+                  typeof DCS.pi.handleIncompletePayment === "function"
+                ) {
+                  return DCS.pi.handleIncompletePayment(payment);
+                }
+              } catch (eInc) {}
+              return Promise.resolve();
+            }
+          );
         } catch (eAuth) {
           started = Promise.reject(eAuth);
         }
