@@ -4,6 +4,10 @@
   Content-Type: text/plain; charset=utf-8
   Cache-Control: no-store
 
+/validation-key-testnet.txt
+  Content-Type: text/plain; charset=utf-8
+  Cache-Control: no-store
+
 /pi-validation-key.txt
   Content-Type: text/plain; charset=utf-8
   Cache-Control: no-store
