@@ -6260,28 +6260,23 @@
     buttons.forEach(function (btn) {
       if (btn.dataset.piLoginBound === "1") return;
       btn.dataset.piLoginBound = "1";
+      /* Jamais laisser le bouton disabled (régression #36 : clic mort). */
+      try {
+        btn.disabled = false;
+        btn.removeAttribute("disabled");
+      } catch (eEn) {}
       btn.addEventListener("click", function (ev) {
         if (ev && ev.preventDefault) ev.preventDefault();
+        /* Feedback immédiat — même si Allow / init échoue ensuite. */
+        try {
+          btn.disabled = false;
+          btn.textContent = "Connexion Pi…";
+        } catch (eFb) {}
         var host = String(location.hostname || "").toLowerCase();
-        var hosted =
-          /netlify\.app$/i.test(host) ||
-          host === "appdcs.com" ||
-          host === "www.appdcs.com";
-        /*
-         * Ancien bug : on bloquait TOUT appdcs.com top-level → Continuer avec Pi
-         * ne lançait jamais Allow (gel « rien ne bouge »). Autoriser dans Pi Browser /
-         * Develop ; bloquer seulement un navigateur desktop hors Pi.
-         */
-        if (hosted && !inPiBrowserShell()) {
-          showPiLoginError(
-            errEl,
-            "Ouvrez cette page dans le Pi Browser, puis réessayez."
-          );
-          return;
-        }
         var onTestnetSignin =
           /signin-testnet\.html$/i.test(String(location.pathname || "")) ||
           window.__dcsTestnetEntry === true ||
+          /damie-crypto-service\.netlify\.app$/i.test(host) ||
           (window.DCS &&
             DCS.pi &&
             DCS.pi.isTestnetEntry &&
@@ -6292,61 +6287,80 @@
             typeof DCS.pi.isPiSandboxFrame === "function" &&
             DCS.pi.isPiSandboxFrame()) ||
           false;
-        /* Doc Pi Sandbox → sandbox:true ; Develop natif Testnet → sandbox:false */
-        var authOpts = inSandbox
-          ? { forceSandbox: true, forceTestnetUid: true }
-          : onTestnetSignin
-            ? { forceNativeAppNetwork: true, forceTestnetUid: true }
-            : window.__dcsPiSandboxForced === true ||
-                (window.DCS && DCS.pi && DCS.pi.useSandbox && DCS.pi.useSandbox())
-              ? { forceSandbox: true }
-              : undefined;
+        /*
+         * Sur entrée Testnet Netlify : toujours tenter authenticate (Allow
+         * n’apparaît que dans Pi Browser). Ne plus bloquer sur UA/shell —
+         * ça donnait l’impression que le bouton « ne fait rien ».
+         */
+        if (
+          !onTestnetSignin &&
+          !inSandbox &&
+          (/netlify\.app$/i.test(host) ||
+            host === "appdcs.com" ||
+            host === "www.appdcs.com") &&
+          !inPiBrowserShell()
+        ) {
+          showPiLoginError(
+            errEl,
+            "Ouvrez cette page dans le Pi Browser, puis réessayez."
+          );
+          try {
+            btn.textContent = "Continuer avec Pi";
+          } catch (eTxt) {}
+          return;
+        }
         if (!window.Pi || typeof window.Pi.authenticate !== "function") {
           showPiLoginError(
             errEl,
-            "Connexion Pi indisponible. Ouvrez DCS dans le Pi Browser et réessayez."
+            "Connexion Pi indisponible. Réessayez dans le Pi Browser."
           );
+          try {
+            btn.textContent = "Continuer avec Pi";
+          } catch (eTxt2) {}
           return;
         }
+        var wantSandbox = inSandbox ? true : false;
         /*
-         * Allow exige le geste utilisateur + Pi.init déjà aligné.
-         * Un initPi().then(authenticate) casse le geste → Allow n’apparaît jamais.
+         * Si init pas prêt : tenter quand même authenticate dans le geste
+         * (Pi Browser ouvre souvent Allow). Relancer init en arrière-plan.
          */
-        var wantSandbox = inSandbox
-          ? true
-          : onTestnetSignin
-            ? false
-            : !!(authOpts && authOpts.forceSandbox);
         if (
           !window.__dcsPiReady ||
           window.__dcsPiInitSandbox !== wantSandbox
         ) {
-          showPiLoginError(
-            errEl,
-            "Connexion Pi en cours… Réessayez dans un instant.",
-            true
-          );
           try {
             if (window.DCS && DCS.pi && typeof DCS.pi.init === "function") {
               DCS.pi.init(
                 inSandbox
                   ? { forceSandbox: true }
-                  : onTestnetSignin
-                    ? { forceNativeAppNetwork: true }
-                    : authOpts && authOpts.forceSandbox
-                      ? { forceSandbox: true }
-                      : undefined
+                  : { forceNativeAppNetwork: true }
               );
+            } else if (typeof window.Pi.init === "function") {
+              Promise.resolve(
+                window.Pi.init({ version: "2.0", sandbox: wantSandbox })
+              )
+                .then(function () {
+                  window.__dcsPiReady = true;
+                  window.__dcsPiInitSandbox = wantSandbox;
+                })
+                .catch(function () {});
             }
           } catch (eInitRetry) {}
-          return;
+          /* Si vraiment pas d’init du tout, un 2e tap après ~1 s suffit. */
+          if (!window.__dcsPiReady && !window.Pi) {
+            showPiLoginError(errEl, "Connexion Pi en cours… Réessayez.");
+            try {
+              btn.textContent = "Continuer avec Pi";
+            } catch (eTxt3) {}
+            return;
+          }
         }
         var started = null;
         try {
           if (onTestnetSignin && window.DCS && DCS.pi && DCS.pi.markTestnetEntry) {
             DCS.pi.markTestnetEntry();
           }
-          /* Appel synchrone dans le clic — pas de initPi().then(...) (casse le geste → pas d’Allow). */
+          /* Appel synchrone dans le clic — pas de initPi().then(...) (casse le geste). */
           started = window.Pi.authenticate(
             ["username", "payments", "wallet_address"],
             function (payment) {
@@ -6632,19 +6646,22 @@
         setupBanner.hidden = false;
         setupBanner.textContent = DCS.backend.setupMessage();
       }
-      /* Préparer Pi.init avant le 1er clic (Allow exige geste + init déjà prêt) */
+      /* Pre-init en fond — ne JAMAIS disabled le bouton (clic mort = régression #36). */
       try {
         var btnPi = document.getElementById("pi-login-btn");
+        if (btnPi) {
+          btnPi.disabled = false;
+          btnPi.removeAttribute("disabled");
+          if (!btnPi.textContent || /en cours/i.test(btnPi.textContent)) {
+            btnPi.textContent = "Continuer avec Pi";
+          }
+        }
         var forceNativeInit =
           /signin-testnet\.html$/i.test(String(location.pathname || "")) ||
           window.__dcsTestnetEntry === true ||
           /damie-crypto-service\.netlify\.app$/i.test(
             String(location.hostname || "")
           );
-        if (btnPi) {
-          btnPi.disabled = true;
-          btnPi.textContent = "Connexion Pi en cours…";
-        }
         if (window.DCS && DCS.pi && typeof DCS.pi.init === "function") {
           DCS.pi
             .init(
@@ -6657,38 +6674,14 @@
                 btnPi.disabled = false;
                 btnPi.textContent = "Continuer avec Pi";
               }
-              if (err) {
-                err.hidden = true;
-                err.textContent = "";
-              }
             })
             .catch(function () {
               if (btnPi) {
                 btnPi.disabled = false;
                 btnPi.textContent = "Continuer avec Pi";
               }
-              showPiLoginError(
-                err,
-                "Connexion Pi indisponible. Ouvrez cette page dans le Pi Browser.",
-                true
-              );
             });
-        } else if (btnPi) {
-          btnPi.disabled = false;
-          btnPi.textContent = "Continuer avec Pi";
         }
-        setTimeout(function () {
-          if (window.__dcsPiReady) return;
-          if (btnPi) {
-            btnPi.disabled = false;
-            btnPi.textContent = "Continuer avec Pi";
-          }
-          showPiLoginError(
-            err,
-            "Connexion Pi en cours… Réessayez.",
-            true
-          );
-        }, 15000);
       } catch (eInitWatch) {}
       return;
     }

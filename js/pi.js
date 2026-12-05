@@ -251,6 +251,17 @@
       wantSandbox = useSandbox() ? true : false;
     }
     if (initPromise && initSandboxUsed === wantSandbox) return initPromise;
+    /* Déjà initialisé (ex. init inline signin-testnet) — ne pas reset ready. */
+    if (
+      global.__dcsPiReady === true &&
+      global.__dcsPiInitSandbox === wantSandbox &&
+      global.Pi &&
+      typeof global.Pi.authenticate === "function"
+    ) {
+      initSandboxUsed = wantSandbox;
+      initPromise = Promise.resolve(global.Pi);
+      return initPromise;
+    }
     initPromise = null;
     global.__dcsPiReady = false;
     initSandboxUsed = wantSandbox;
