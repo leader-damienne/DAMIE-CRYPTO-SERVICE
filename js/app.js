@@ -6113,6 +6113,26 @@
       if (/\.pinet\.com$/i.test(host) || host.indexOf("pinet.com") >= 0) {
         return true;
       }
+      /* Doc Pi : Sandbox desktop (sandbox.minepi.com) = shell Pi pour Allow */
+      if (
+        window.DCS &&
+        DCS.pi &&
+        typeof DCS.pi.isPiSandboxFrame === "function" &&
+        DCS.pi.isPiSandboxFrame()
+      ) {
+        return true;
+      }
+      if (/sandbox\.minepi\.com/i.test(String(document.referrer || ""))) {
+        return true;
+      }
+      try {
+        var ao = location.ancestorOrigins;
+        if (ao && ao.length) {
+          for (var i = 0; i < ao.length; i++) {
+            if (/sandbox\.minepi\.com/i.test(String(ao[i] || ""))) return true;
+          }
+        }
+      } catch (eAo) {}
       /* Develop / App Studio ouvrent souvent en iframe */
       if (window.parent && window.parent !== window) return true;
     } catch (eShell) {}
@@ -6312,12 +6332,21 @@
             DCS.pi &&
             DCS.pi.isTestnetEntry &&
             DCS.pi.isTestnetEntry());
-        var authOpts = onTestnetSignin
-          ? { forceNativeAppNetwork: true, forceTestnetUid: true }
-          : window.__dcsPiSandboxForced === true ||
-              (window.DCS && DCS.pi && DCS.pi.useSandbox && DCS.pi.useSandbox())
-            ? { forceSandbox: true }
-            : undefined;
+        var inSandbox =
+          (window.DCS &&
+            DCS.pi &&
+            typeof DCS.pi.isPiSandboxFrame === "function" &&
+            DCS.pi.isPiSandboxFrame()) ||
+          false;
+        /* Doc Pi Sandbox → sandbox:true ; Develop natif Testnet → sandbox:false */
+        var authOpts = inSandbox
+          ? { forceSandbox: true, forceTestnetUid: true }
+          : onTestnetSignin
+            ? { forceNativeAppNetwork: true, forceTestnetUid: true }
+            : window.__dcsPiSandboxForced === true ||
+                (window.DCS && DCS.pi && DCS.pi.useSandbox && DCS.pi.useSandbox())
+              ? { forceSandbox: true }
+              : undefined;
         if (!window.Pi || typeof window.Pi.authenticate !== "function") {
           showPiLoginError(
             errEl,
@@ -6329,7 +6358,11 @@
          * Allow exige le geste utilisateur + Pi.init déjà aligné.
          * Un initPi().then(authenticate) casse le geste → Allow n’apparaît jamais.
          */
-        var wantSandbox = onTestnetSignin ? false : !!(authOpts && authOpts.forceSandbox);
+        var wantSandbox = inSandbox
+          ? true
+          : onTestnetSignin
+            ? false
+            : !!(authOpts && authOpts.forceSandbox);
         if (
           !window.__dcsPiReady ||
           window.__dcsPiInitSandbox !== wantSandbox
