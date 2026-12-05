@@ -84,7 +84,7 @@ const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") || "";
 const SIGNIN_TESTNET_URL =
   "https://damie-crypto-service.netlify.app/signin-testnet.html";
 const USER_NOT_FOUND_FR =
-  "Uid du Allow inconnu de l’API A2U Testnet (clé app sandbox).";
+  "Identifiant Pi non reconnu. Reconnectez-vous via le lien Testnet, puis réessayez.";
 
 async function verifyPiAccessToken(accessToken: string) {
   const res = await fetch(`${PI_API_BASE}/v2/me`, {
@@ -273,48 +273,25 @@ function userNotFoundMessage(
   const short = triedUid ? triedUid.slice(0, 8) + "…" : "?";
   if (verdict === "allow_is_mainnet") {
     return (
-      "Preuve code : l’uid du Allow (" +
-      short +
-      ") est connu de l’app Production/Mainnet" +
-      (matchedKeyName ? " (secret " + matchedKeyName + ")" : "") +
-      ", pas de l’A2U Testnet. " +
-      "Ouvrez l’app Testnet dans Develop (bandeau jaune/noir), pas PiApps Mainnet → Allow → Retirer."
+      "Identifiant Pi Mainnet détecté. Ouvrez le lien Testnet, reconnectez-vous avec Pi, puis réessayez."
     );
   }
   if (verdict === "known_testnet") {
-    return (
-      "L’uid (" +
-      short +
-      ") est reconnu par le secret " +
-      (matchedKeyName || "Testnet") +
-      " mais la 1ʳᵉ tentative a échoué — réessayez Retirer."
-    );
+    return "Retrait temporairement indisponible. Réessayez.";
   }
   if (verdict === "unknown_both") {
     return (
-      "L’uid du Allow (" +
-      short +
-      ") est inconnu de toutes les clés serveur configurées (" +
-      (CONFIGURED_KEY_NAMES.join(", ") || "aucune") +
-      "). Allow et A2U ne pointent pas vers la même app Develop."
+      "Identifiant Pi non reconnu. Reconnectez-vous via le lien Testnet, puis réessayez."
     );
   }
-  return (
-    USER_NOT_FOUND_FR +
-    " Uid tenté : " +
-    short +
-    ". App Testnet (bandeau jaune/noir) → Allow → Retirer."
-  );
+  return "Identifiant Pi non reconnu. Reconnectez-vous avec Pi, puis réessayez.";
 }
 
 const FEATURE_UNAVAILABLE_FR =
-  "Pi refuse le paiement A2U (« This feature is not available »). " +
-  "Cause code fréquente : scope wallet_address manquant, ou paiement A2U incomplet bloqué. " +
-  "DCS demande maintenant wallet_address à l’Allow et nettoie les paiements incomplets avant retrait.";
+  "Retrait refusé. Reconnectez-vous avec Pi, puis réessayez.";
 
 const MISSING_SCOPE_FR =
-  "Pi exige le scope wallet_address pour un retrait A2U (résoudre votre adresse wallet). " +
-  "Rouvrez DCS via PiApps → Allow une fois (username + payments + wallet_address) → Retirer.";
+  "Autorisation Pi incomplète. Reconnectez-vous avec Pi, puis réessayez.";
 
 const HORIZON_TESTNET = "https://api.testnet.minepi.com";
 const HORIZON_MAINNET = "https://api.mainnet.minepi.com";
@@ -917,7 +894,7 @@ Deno.serve(async (req) => {
               error:
                 tokErr instanceof Error
                   ? tokErr.message
-                  : "Jeton Pi invalide. Allow via PiApps puis Retirer.",
+                  : "Session Pi expirée. Reconnectez-vous avec Pi, puis réessayez.",
               code: "pi_token_invalid",
               network: "testnet",
               countsTowardFiveWallets: false,
@@ -940,7 +917,7 @@ Deno.serve(async (req) => {
           {
             ok: false,
             error:
-              "Profil sans uid Testnet. Ouvrez DCS via PiApps → Allow (username + payments + wallet_address), puis réessayez.",
+              "Identifiant Pi manquant. Ouvrez le lien Testnet, reconnectez-vous avec Pi, puis réessayez.",
             signinTestnetUrl: SIGNIN_TESTNET_URL,
             network: "testnet",
             countsTowardFiveWallets: false,
@@ -1437,7 +1414,7 @@ Deno.serve(async (req) => {
         warning = seedProbe.diagnosis;
       } else if (testnetProfiles === 0) {
         warning =
-          "Aucun pi_uid_testnet en base. Allow via PiApps (scopes username + payments + wallet_address).";
+          "Aucun uid Testnet en base. Les testeurs doivent ouvrir le lien Testnet et se connecter avec Pi.";
       }
       return json({
         ok: true,

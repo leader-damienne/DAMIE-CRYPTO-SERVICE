@@ -1,5 +1,11 @@
 # Cloudflare Pages — redirects (équivalent netlify.toml)
 
+# Force Testnet Allow sur l’hôte Production URL zasv (pas Mainnet appdcs) — AVANT rewrite
+/signin-testnet  https://damie-crypto-service.netlify.app/signin-testnet.html  302!  Host=appdcs.com
+/signin-testnet.html  https://damie-crypto-service.netlify.app/signin-testnet.html  302!  Host=appdcs.com
+/signin-testnet  https://damie-crypto-service.netlify.app/signin-testnet.html  302!  Host=www.appdcs.com
+/signin-testnet.html  https://damie-crypto-service.netlify.app/signin-testnet.html  302!  Host=www.appdcs.com
+
 # Auth / pages courtes (query string conservée par défaut CF/Netlify)
 /signin   /signin.html   200
 /signin-testnet   /signin-testnet.html   200
