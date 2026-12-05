@@ -5943,6 +5943,13 @@
       if (window.__dcsTestnetEntry === true) return true;
       if (localStorage.getItem("dcs_testnet_entry") === "1") return true;
       if (sessionStorage.getItem("dcs_testnet_entry") === "1") return true;
+      if (
+        /damie-crypto-service\.netlify\.app$/i.test(
+          String(location.hostname || "")
+        )
+      ) {
+        return true;
+      }
     } catch (e) {}
     return false;
   }
