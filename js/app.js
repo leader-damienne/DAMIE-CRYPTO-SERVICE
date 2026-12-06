@@ -6310,13 +6310,31 @@
       target.disabled = false;
       target.textContent = "Connexion Pi…";
     }
-    setPiLoginStatus("Demande d’autorisation Pi…");
+    setPiLoginStatus(
+      "Demande d’autorisation Pi… Validez Allow dans Pi (peut prendre jusqu’à 1 min)."
+    );
     var settled = false;
     var timedOut = false;
+    /* Soft nudge à 20s (Allow souvent >15s) ; échec UX seulement à 90s. */
+    var softTimer = setTimeout(function () {
+      if (settled) return;
+      setPiLoginStatus(
+        "Toujours en attente de Allow Pi… Validez la fenêtre Pi, ou touchez Réessayer."
+      );
+      if (target) {
+        target.disabled = false;
+        target.removeAttribute("disabled");
+        target.textContent = "Réessayer";
+      }
+      try {
+        if (typeof window.__dcsPiLog === "function") {
+          window.__dcsPiLog("auth-soft-wait", { ms: 20000 });
+        }
+      } catch (eSoft) {}
+    }, 20000);
     var waitTimer = setTimeout(function () {
       if (settled) return;
       timedOut = true;
-      /* Silence technique : message neutre + CTA Réessayer (Allow absent / pas de réponse). */
       setPiLoginStatus(
         "La connexion Pi n’a pas répondu. Vous pouvez réessayer."
       );
@@ -6327,13 +6345,14 @@
       }
       try {
         if (typeof window.__dcsPiLog === "function") {
-          window.__dcsPiLog("auth-timeout", { ms: 15000 });
+          window.__dcsPiLog("auth-timeout", { ms: 90000 });
         }
       } catch (eW) {}
-    }, 15000);
+    }, 90000);
     try {
       const result = await DCS.auth.loginWithPi(authPromise);
       settled = true;
+      clearTimeout(softTimer);
       clearTimeout(waitTimer);
       if (!result || !result.ok) {
         var failMsg =
@@ -6346,6 +6365,8 @@
         }
         return result || { ok: false };
       }
+      /* Succès même si le soft-nudge a affiché « Réessayer » entre-temps. */
+      timedOut = false;
       setPiLoginStatus("Connexion enregistrée…");
       try {
         updateAuthNav();
@@ -6360,6 +6381,7 @@
       return { ok: true };
     } catch (e) {
       settled = true;
+      clearTimeout(softTimer);
       clearTimeout(waitTimer);
       showPiLoginError(errEl, (e && e.message) || String(e));
       if (target) {
@@ -6369,16 +6391,15 @@
       return { ok: false, error: (e && e.message) || String(e) };
     } finally {
       settled = true;
+      clearTimeout(softTimer);
       clearTimeout(waitTimer);
       if (target) {
         target.disabled = false;
         target.removeAttribute("disabled");
-        /* Après échec / timeout → Réessayer ; succès navigue souvent ailleurs. */
-        if (timedOut || target.textContent === "Réessayer") {
+        /* Succès navigue souvent ailleurs ; sinon laisser Réessayer si timeout dur. */
+        if (timedOut) {
           target.textContent = "Réessayer";
         } else if (target.textContent === "Connexion Pi…") {
-          target.textContent = "Réessayer";
-        } else {
           target.textContent = prev || "Continuer avec Pi";
         }
       }
