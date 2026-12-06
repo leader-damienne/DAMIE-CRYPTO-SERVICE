@@ -159,6 +159,12 @@
 
   function mapPiClientError(msg) {
     var raw = String(msg || "");
+    if (/expir|developer.*(not|n.a pas) approv|n.a pas approuv/i.test(raw)) {
+      return (
+        "Paiement Pi expiré : le serveur n’a pas approuvé à temps. " +
+        "Débloquer dépôt, puis Déposer à nouveau (restez sur DCS pendant l’approve)."
+      );
+    }
     if (/pending payment|needs to be handled/i.test(raw)) {
       return (
         "Un paiement Pi est encore en attente. Appuyez sur « Débloquer dépôt », " +
@@ -205,20 +211,76 @@
           apikey: cfg().supabaseAnonKey || ""
         },
         body: JSON.stringify(payload)
-      }).then(function (res) {
-        return res.json().then(function (data) {
-          if (!res.ok || !data.ok) {
-            return {
-              ok: false,
-              error: mapPiClientError(
-                (data && data.error) || "Erreur serveur Pi (" + res.status + ")"
-              )
-            };
-          }
-          return data;
+      })
+        .then(function (res) {
+          return res.text().then(function (text) {
+            var data = {};
+            try {
+              data = text ? JSON.parse(text) : {};
+            } catch (eParse) {
+              return {
+                ok: false,
+                error:
+                  "Réponse pi-payment invalide (" +
+                  res.status +
+                  "). Redéployez pi-payment."
+              };
+            }
+            if (!res.ok || !data.ok) {
+              return {
+                ok: false,
+                error: mapPiClientError(
+                  (data && data.error) || "Erreur serveur Pi (" + res.status + ")"
+                )
+              };
+            }
+            return data;
+          });
+        })
+        .catch(function (err) {
+          return {
+            ok: false,
+            error: (err && err.message) || "Erreur réseau pi-payment."
+          };
+        });
+    });
+  }
+
+  /** Approve U2A avec retries + bascule réseau (évite « Paiement expiré »). */
+  function approvePaymentWithRetry(paymentId, baseBody) {
+    var primary = depositNetwork();
+    var secondary = primary === "testnet" ? "mainnet" : "testnet";
+    var attempts = [
+      { network: primary },
+      { network: primary },
+      { network: secondary },
+      { network: secondary }
+    ];
+    function attempt(i) {
+      if (i >= attempts.length) {
+        return Promise.resolve({
+          ok: false,
+          error:
+            "Approve Pi échoué après plusieurs essais. Débloquer dépôt, " +
+            "vérifiez que pi-payment est redéployé, puis réessayez."
+        });
+      }
+      var net = attempts[i].network;
+      var body = Object.assign({}, baseBody || {}, {
+        paymentId: paymentId,
+        network: net
+      });
+      return callPiBackend("approve", body).then(function (res) {
+        if (res && res.ok) return res;
+        var delay = i === 0 ? 250 : 600;
+        return new Promise(function (resolve) {
+          setTimeout(function () {
+            resolve(attempt(i + 1));
+          }, delay);
         });
       });
-    });
+    }
+    return attempt(0);
   }
 
   function isPiBrowser() {
@@ -667,7 +729,7 @@
       network: network
     };
 
-    /* init sandbox (config PiApps) puis auth payments — pas de query URL */
+    /* init + auth + préchauffe jeton (approve doit partir immédiatement). */
     return initPi()
       .then(function () {
         return authenticate(PI_AUTH_SCOPES.slice());
@@ -680,7 +742,14 @@
             error: "Pi.createPayment indisponible. Ouvrez DCS dans le Pi Browser (PiApps)."
           };
         }
-        return new Promise(function (resolve) {
+        return getAccessToken().then(function (token) {
+          if (!token) {
+            return {
+              ok: false,
+              error: "Session DCS expirée. Reconnectez-vous avec Pi, puis Déposer."
+            };
+          }
+          return new Promise(function (resolve) {
           var settled = false;
           function finish(result) {
             if (settled) return;
@@ -698,8 +767,8 @@
             },
             {
               onReadyForServerApproval: function (paymentId) {
-                callPiBackend("approve", {
-                  paymentId: paymentId,
+                /* Retourner la Promise : le SDK attend l’approve serveur. */
+                return approvePaymentWithRetry(paymentId, {
                   amount: amt,
                   memo: memo,
                   kind: DEPOSIT_PRODUCT.kind,
@@ -720,10 +789,12 @@
                           ok: false,
                           error:
                             (res && res.error) ||
-                            "Approve échoué. Vérifiez PI_API_KEY (clé Server Mainnet kpjr) dans Supabase."
+                            "Approve échoué (Paiement expiré côté Pi). Redéployez pi-payment si besoin, Débloquer, puis réessayez."
                         });
                       });
                     }
+                    /* Approve OK : Pi Wallet peut continuer ; attendre complete. */
+                    return res;
                   })
                   .catch(function (err) {
                     return callPiBackend("cancel", {
@@ -735,7 +806,9 @@
                     }).then(function () {
                       finish({
                         ok: false,
-                        error: (err && err.message) || "Erreur réseau approve Pi."
+                        error: mapPiClientError(
+                          (err && err.message) || "Erreur réseau approve Pi."
+                        )
                       });
                     });
                   });
@@ -794,13 +867,15 @@
               onError: function (error) {
                 finish({
                   ok: false,
-                  error:
+                  error: mapPiClientError(
                     (error && (error.message || String(error))) ||
-                    "Erreur Pi SDK."
+                      "Erreur Pi SDK."
+                  )
                 });
               }
             }
           );
+          });
         });
       })
       .catch(function (err) {
