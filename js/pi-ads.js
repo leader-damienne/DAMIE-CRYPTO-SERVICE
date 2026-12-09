@@ -51,6 +51,9 @@
     } catch (e) {
       data = {};
     }
+    if (res.status === 404) {
+      throw new Error("Publicité terminée. Le crédit de 0,01 PI s’active après le déploiement de la fonction pi-ads.");
+    }
     if (!res.ok || data.ok === false) {
       throw new Error(data.error || "Pi n’a pas encore confirmé cette publicité.");
     }
