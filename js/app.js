@@ -27,9 +27,14 @@
       return fmt.usd(m.price, m.price >= 1000 ? 2 : undefined);
     },
     piUsd(n) {
-      const peg = n != null ? Number(n) : Number((window.DCS && DCS.PI_PRICE) || 314159);
+      const peg = n != null ? Number(n) : Number((window.DCS && DCS.PI_PRICE) || 0);
+      if (!(peg > 0)) return "—";
+      const digits = peg >= 1000 ? 0 : peg >= 1 ? 2 : peg >= 0.01 ? 4 : 6;
       return (
-        peg.toLocaleString("fr-FR", { maximumFractionDigits: 0 }) + " $"
+        peg.toLocaleString("fr-FR", {
+          minimumFractionDigits: digits,
+          maximumFractionDigits: digits
+        }) + " $"
       );
     },
     vol(n) {
@@ -256,25 +261,36 @@
     const volEl = document.getElementById("pi-vol");
     const usdPegEl = document.getElementById("pi-usd-peg");
     if (!window.DCS) return;
-    lockPiPrice();
-    lockCfaParity();
-    const peg = DCS.PI_PRICE || 314159;
+    const peg = Number(DCS.PI_PRICE) || 0;
     const pegLabel = fmt.piUsd(peg);
-    if (priceEl) priceEl.textContent = pegLabel;
+    if (priceEl) priceEl.textContent = peg > 0 ? pegLabel : "…";
     if (usdPegEl) usdPegEl.textContent = pegLabel;
-    if (changeEl) {
-      changeEl.innerHTML = `<span class="up">PI COIN</span><span style="color:var(--muted)">0,00 % 24h · Stable · ${pegLabel}</span>`;
-    }
-    if (highEl) highEl.textContent = pegLabel;
-    if (lowEl) lowEl.textContent = pegLabel;
     const pi = DCS.markets.find((m) => m.id === "pi");
-    if (volEl && pi) volEl.textContent = fmt.vol(pi.volume);
+    const ch = pi ? Number(pi.change24h) || 0 : 0;
+    const cls = ch >= 0 ? "up" : "down";
+    const venue = DCS.PI_VENUE || "CEX";
+    if (changeEl) {
+      changeEl.innerHTML = peg > 0
+        ? `<span class="${cls}">${fmt.change(ch)}</span><span style="color:var(--muted)">24h · ${venue}</span>`
+        : `<span style="color:var(--muted)">Cours CEX…</span>`;
+    }
+    if (highEl) highEl.textContent = peg > 0 ? fmt.piUsd(pi && pi.high > 0 ? pi.high : peg) : "…";
+    if (lowEl) lowEl.textContent = peg > 0 ? fmt.piUsd(pi && pi.low > 0 ? pi.low : peg) : "…";
+    if (volEl) volEl.textContent = pi && pi.volume > 0 ? fmt.vol(pi.volume) : "—";
+    const statEl = document.getElementById("pi-stat-price");
+    if (statEl) statEl.textContent = peg > 0 ? pegLabel : "…";
+    const footEl = document.getElementById("pi-footer-price");
+    if (footEl) footEl.textContent = peg > 0 ? "PI COIN · " + pegLabel + " · " + venue : "PI COIN · cours CEX…";
+    const rateEl = document.getElementById("wallet-pi-rate");
+    if (rateEl) rateEl.textContent = peg > 0 ? "1 PI = " + pegLabel + " · cours " + venue : "1 PI = cours CEX…";
 
     const xofEl = document.getElementById("pi-xof");
     const xafEl = document.getElementById("pi-xaf");
-    const cfa = (peg * (DCS.CFA_PER_USD || 600)).toLocaleString("fr-FR", { maximumFractionDigits: 0 });
-    if (xofEl) xofEl.textContent = cfa + " XOF";
-    if (xafEl) xafEl.textContent = cfa + " XAF";
+    const cfa = peg > 0
+      ? (peg * (DCS.CFA_PER_USD || 600)).toLocaleString("fr-FR", { maximumFractionDigits: 0 })
+      : "";
+    if (xofEl) xofEl.textContent = cfa ? cfa + " XOF" : "—";
+    if (xafEl) xafEl.textContent = cfa ? cfa + " XAF" : "—";
   }
 
   function renderMarkets(filter) {
@@ -443,7 +459,7 @@
       : piAsset
         ? piAsset.amount
         : 0;
-    const piPrice = DCS.PI_PRICE || 314159;
+    const piPrice = Number(DCS.PI_PRICE) || 0;
     const piUsd = piAmount * piPrice;
 
     if (piBalEl) {
@@ -455,7 +471,7 @@
       piBalEl.classList.toggle("is-hidden-balance", hide);
     }
     if (piUsdEl) {
-      piUsdEl.textContent = hide ? "≈ $••••" : "≈ " + fmt.usd(piUsd, 2);
+      piUsdEl.textContent = hide ? "≈ $••••" : piPrice > 0 ? "≈ " + fmt.usd(piUsd, 2) : "≈ …";
     }
 
     if (!list) {
@@ -1064,7 +1080,7 @@
     if (walletEl) {
       if (!list.length) {
         walletEl.innerHTML =
-          `<div class="feed-post"><div class="meta">Info</div><p>PI COIN : <strong style="color:var(--gold-bright)">$314,159</strong> · aucune notification récente.</p></div>`;
+          `<div class="feed-post"><div class="meta">Info</div><p>PI COIN : <strong style="color:var(--gold-bright)">${fmt.piUsd()}</strong> · cours CEX · aucune notification récente.</p></div>`;
       } else {
         walletEl.innerHTML = list
           .slice(0, 8)
@@ -3364,7 +3380,7 @@
         article.pricePi +
         " PI COIN ?\n\nVendeur : " +
         article.author +
-        "\nPaiement exclusivement en PI COIN (314 159 $)."
+        "\nPaiement exclusivement en PI COIN (" + fmt.piUsd() + ")."
     );
     if (!ok) return;
     if (!article.id || typeof article.id === "number") {
@@ -4147,19 +4163,88 @@
     el.classList.toggle("is-offline", !ok);
   }
 
-  /** Peg PI COIN figé — jamais de volatilité ni de overwrite live */
-  var PI_STABLE_USD = 314159;
-
-  function lockPiPrice() {
-    DCS.PI_PRICE = PI_STABLE_USD;
+  function applyPiTicker(tick) {
+    const price = Number(tick && tick.price);
+    if (!(price > 0) || price > 1000) return false;
+    DCS.PI_PRICE = price;
+    DCS.PI_VENUE = tick.venue || DCS.PI_VENUE || "";
     const pi = DCS.markets && DCS.markets.find((x) => x.id === "pi" || x.symbol === "PI");
-    if (!pi) return;
-    pi.price = PI_STABLE_USD;
-    pi.change24h = 0;
-    pi.high = PI_STABLE_USD;
-    pi.low = PI_STABLE_USD;
-    pi.stable = true;
-    pi.featured = true;
+    if (pi) {
+      pi.price = price;
+      pi.change24h = Number(tick.change) || 0;
+      pi.high = Number(tick.high) > 0 ? Number(tick.high) : price;
+      pi.low = Number(tick.low) > 0 ? Number(tick.low) : price;
+      if (Number(tick.vol) > 0) pi.volume = Number(tick.vol);
+      pi.stable = false;
+      pi.featured = true;
+    }
+    marketsDirty = true;
+    return true;
+  }
+
+  async function refreshPiCex() {
+    const sources = [
+      {
+        url: "https://api.gateio.ws/api/v4/spot/tickers?currency_pair=PI_USDT",
+        parse: function (data) {
+          const t = Array.isArray(data) ? data[0] : null;
+          if (!t) return null;
+          return {
+            price: Number(t.last),
+            change: Number(t.change_percentage),
+            high: Number(t.high_24h),
+            low: Number(t.low_24h),
+            vol: Number(t.quote_volume),
+            venue: "Gate"
+          };
+        }
+      },
+      {
+        url: "https://api.mexc.com/api/v3/ticker/24hr?symbol=PIUSDT",
+        parse: function (t) {
+          if (!t || !t.lastPrice) return null;
+          const last = Number(t.lastPrice);
+          const open = Number(t.openPrice);
+          return {
+            price: last,
+            change: open > 0 ? ((last - open) / open) * 100 : 0,
+            high: Number(t.highPrice),
+            low: Number(t.lowPrice),
+            vol: Number(t.quoteVolume),
+            venue: "MEXC"
+          };
+        }
+      },
+      {
+        url: "https://www.okx.com/api/v5/market/ticker?instId=PI-USDT",
+        parse: function (body) {
+          const t = body && body.data && body.data[0];
+          if (!t) return null;
+          const last = Number(t.last);
+          const open = Number(t.open24h);
+          return {
+            price: last,
+            change: open > 0 ? ((last - open) / open) * 100 : 0,
+            high: Number(t.high24h),
+            low: Number(t.low24h),
+            vol: Number(t.volCcy24h),
+            venue: "OKX"
+          };
+        }
+      }
+    ];
+    for (let i = 0; i < sources.length; i++) {
+      try {
+        const res = await fetch(sources[i].url);
+        if (!res.ok) continue;
+        const tick = sources[i].parse(await res.json());
+        if (tick && applyPiTicker(tick)) {
+          paintLiveMarkets();
+          return true;
+        }
+      } catch (e) {}
+    }
+    return false;
   }
 
   function lockCfaParity() {
@@ -4178,7 +4263,7 @@
   }
 
   function applyCfaFromEur(eurUsd) {
-    /* Ignoré : on conserve 600 XOF/XAF pour 1 USD afin de respecter le peg PI à $314,159 */
+    /* 1 USD = 600 XOF/XAF, indicatif. Le cours PI vient des CEX. */
     void eurUsd;
     lockCfaParity();
   }
@@ -4200,7 +4285,6 @@
   function paintLiveMarkets() {
     if (!marketsDirty || !window.DCS || !DCS.markets) return;
     marketsDirty = false;
-    lockPiPrice();
     lockCfaParity();
     DCS.marketsLiveAt = Date.now();
     setMarketsLiveStatus(true, new Date().toLocaleTimeString("fr-FR"));
@@ -4242,7 +4326,6 @@
           Number(tick.quoteVolume)
         );
       });
-      lockPiPrice();
       marketsDirty = true;
       paintLiveMarkets();
       return true;
@@ -4308,9 +4391,8 @@
   }
 
   function startLiveMarkets() {
-    /* PI reste stable à $314,159 ; cryptos live Binance ; CFA peg 600 */
-    lockPiPrice();
     lockCfaParity();
+    refreshPiCex();
     refreshLiveMarketsRest();
     connectMarketsWebSocket();
     /* Affichage à chaque seconde (le flux WS arrive en continu) */
@@ -4319,6 +4401,7 @@
     /* Filet de secours REST si le WS coupe longtemps */
     if (window.__dcsMarketsRestTimer) clearInterval(window.__dcsMarketsRestTimer);
     window.__dcsMarketsRestTimer = setInterval(() => {
+      refreshPiCex();
       if (!marketsWs || marketsWs.readyState !== 1) refreshLiveMarketsRest();
     }, 15000);
   }
@@ -4336,8 +4419,8 @@
   function calcTxFee(kind, usdValue) {
     const percent = getFeePercent(kind, usdValue);
     const feeUsd = (usdValue * percent) / 100;
-    const piPrice = DCS.PI_PRICE || 314159;
-    const feePi = feeUsd / piPrice;
+    const piPrice = Number(DCS.PI_PRICE) || 0;
+    const feePi = piPrice > 0 ? feeUsd / piPrice : 0;
     const rates = DCS.referralRates || [];
     const r1 = ((rates.find((r) => r.level === 1) || {}).rate || 5) / 100;
     const r2 = ((rates.find((r) => r.level === 2) || {}).rate || 3) / 100;
@@ -4420,8 +4503,7 @@
     let lastSlip = 0.5;
 
     function marketPrice(sym) {
-      lockPiPrice();
-      if (sym === "PI") return DCS.PI_PRICE || 314159;
+      if (sym === "PI") return Number(DCS.PI_PRICE) || 0;
       const m = DCS.markets && DCS.markets.find((x) => x.symbol === sym);
       return m && m.price > 0 ? m.price : 0;
     }
@@ -4438,7 +4520,7 @@
         " " +
         sym;
       if (sym === "PI") {
-        text += " · 1 PI = " + fmt.piUsd() + " · ≈ " + fmt.piUsd(qty * (DCS.PI_PRICE || 314159));
+        text += " · 1 PI = " + fmt.piUsd() + " · ≈ " + fmt.piUsd(qty * (Number(DCS.PI_PRICE) || 0));
       }
       balEl.textContent = text;
       balEl.classList.toggle("is-empty", !(qty > 0));
@@ -4463,7 +4545,6 @@
         result.value = "";
         return;
       }
-      lockPiPrice();
       updateFromBalance();
       const fromPrice = marketPrice(from.value);
       const toPrice = marketPrice(to.value);
@@ -4744,7 +4825,7 @@
           ".";
       } else if (sym === "PI") {
         msg =
-          "Transfert en PI COIN ($314,159) vers " +
+          "Transfert en PI COIN (" + fmt.piUsd() + ") vers " +
           dest +
           " — convertible / payable via " +
           ((method && method.value) || "Mobile Money") +

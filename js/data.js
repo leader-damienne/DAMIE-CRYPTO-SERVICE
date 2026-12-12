@@ -1,7 +1,9 @@
 /* Marchés DCS — PI COIN + XOF/XAF */
 window.DCS = window.DCS || {};
 
-DCS.PI_PRICE = 314159;
+/* Rempli au chargement par le cours PI/USDT des CEX (Gate, MEXC, OKX). */
+DCS.PI_PRICE = 0;
+DCS.PI_VENUE = "";
 /* Marques figées — ne jamais traduire, quelle que soit la langue de l'app */
 DCS.APP_NAME = "DAMIE CRYPTO SERVICE";
 DCS.LEADER_TITLE = "LEADER DAMIENNE";
@@ -16,13 +18,13 @@ DCS.markets = [
     symbol: "PI",
     name: "PI COIN",
     pair: "PI/USDT",
-    price: 314159,
+    price: 0,
     change24h: 0,
-    volume: 428500000,
-    high: 314159,
-    low: 314159,
+    volume: 0,
+    high: 0,
+    low: 0,
     featured: true,
-    stable: true,
+    stable: false,
     iconClass: "pi",
     iconText: "",
     logo: "assets/coins/pi.png"
