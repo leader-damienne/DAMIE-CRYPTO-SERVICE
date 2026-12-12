@@ -23,13 +23,31 @@
       if (m.symbol === "XOF" || m.symbol === "XAF") {
         return (DCS.CFA_PER_USD || 600) + " / $1";
       }
-      if (m.stable && m.symbol === "PI") return fmt.piUsd();
+      if (m.symbol === "PI") return fmt.piUsd(m.price);
       return fmt.usd(m.price, m.price >= 1000 ? 2 : undefined);
     },
+    cexUsd(raw) {
+      var s = String(raw == null ? "" : raw).trim();
+      if (!/^\d+(\.\d+)?$/.test(s)) return "";
+      var bits = s.split(".");
+      var whole = Number(bits[0]).toLocaleString("fr-FR");
+      return (bits[1] ? whole + "," + bits[1] : whole) + " $";
+    },
     piUsd(n) {
-      const peg = n != null ? Number(n) : Number((window.DCS && DCS.PI_PRICE) || 0);
+      const unit = Number((window.DCS && DCS.PI_PRICE) || 0);
+      const peg = n != null ? Number(n) : unit;
       if (!(peg > 0)) return "—";
-      const digits = peg >= 1000 ? 0 : peg >= 1 ? 2 : peg >= 0.01 ? 4 : 6;
+      const text = window.DCS && DCS.PI_PRICE_TEXT;
+      if ((n == null || peg === unit) && text) {
+        const exact = fmt.cexUsd(text);
+        if (exact) return exact;
+      }
+      if (unit > 0 && peg <= unit * 5 && text && text.indexOf(".") > 0) {
+        const dec = text.split(".")[1].length;
+        const exact = fmt.cexUsd(peg.toFixed(dec));
+        if (exact) return exact;
+      }
+      const digits = peg >= 1000 ? 2 : peg >= 1 ? 2 : 4;
       return (
         peg.toLocaleString("fr-FR", {
           minimumFractionDigits: digits,
@@ -4154,6 +4172,9 @@
   let marketsDirty = false;
   let marketsWs = null;
   let marketsWsRetry = null;
+  let piWs = null;
+  let piWsRetry = null;
+  let piWsPing = null;
 
   function setMarketsLiveStatus(ok, detail) {
     const el = document.getElementById("markets-live-status");
@@ -4167,6 +4188,8 @@
     const price = Number(tick && tick.price);
     if (!(price > 0) || price > 1000) return false;
     DCS.PI_PRICE = price;
+    if (tick.priceText) DCS.PI_PRICE_TEXT = String(tick.priceText);
+    else DCS.PI_PRICE_TEXT = String(tick.price);
     DCS.PI_VENUE = tick.venue || DCS.PI_VENUE || "";
     const pi = DCS.markets && DCS.markets.find((x) => x.id === "pi" || x.symbol === "PI");
     if (pi) {
@@ -4191,6 +4214,7 @@
           if (!t) return null;
           return {
             price: Number(t.last),
+            priceText: String(t.last),
             change: Number(t.change_percentage),
             high: Number(t.high_24h),
             low: Number(t.low_24h),
@@ -4207,6 +4231,7 @@
           const open = Number(t.openPrice);
           return {
             price: last,
+            priceText: String(t.lastPrice),
             change: open > 0 ? ((last - open) / open) * 100 : 0,
             high: Number(t.highPrice),
             low: Number(t.lowPrice),
@@ -4224,6 +4249,7 @@
           const open = Number(t.open24h);
           return {
             price: last,
+            priceText: String(t.last),
             change: open > 0 ? ((last - open) / open) * 100 : 0,
             high: Number(t.high24h),
             low: Number(t.low24h),
@@ -4245,6 +4271,75 @@
       } catch (e) {}
     }
     return false;
+  }
+
+  function connectPiCexSocket() {
+    if (piWs) {
+      try {
+        piWs.close();
+      } catch (e) {}
+      piWs = null;
+    }
+    if (piWsPing) {
+      clearInterval(piWsPing);
+      piWsPing = null;
+    }
+    try {
+      piWs = new WebSocket("wss://api.gateio.ws/ws/v4/");
+    } catch (e) {
+      piWs = null;
+      return;
+    }
+    piWs.onopen = function () {
+      var now = Math.floor(Date.now() / 1000);
+      piWs.send(JSON.stringify({
+        time: now,
+        channel: "spot.tickers",
+        event: "subscribe",
+        payload: ["PI_USDT"]
+      }));
+      piWsPing = setInterval(function () {
+        if (!piWs || piWs.readyState !== 1) return;
+        try {
+          piWs.send(JSON.stringify({
+            time: Math.floor(Date.now() / 1000),
+            channel: "spot.ping"
+          }));
+        } catch (e) {}
+      }, 10000);
+    };
+    piWs.onmessage = function (ev) {
+      try {
+        var msg = JSON.parse(ev.data);
+        var t = msg && msg.result;
+        if (!t || msg.channel !== "spot.tickers" || msg.event !== "update") return;
+        if (t.currency_pair && t.currency_pair !== "PI_USDT") return;
+        if (!t.last) return;
+        applyPiTicker({
+          price: Number(t.last),
+          priceText: String(t.last),
+          change: Number(t.change_percentage),
+          high: Number(t.high_24h),
+          low: Number(t.low_24h),
+          vol: Number(t.quote_volume),
+          venue: "Gate"
+        });
+        paintLiveMarkets();
+      } catch (e) {}
+    };
+    piWs.onclose = function () {
+      if (piWsPing) {
+        clearInterval(piWsPing);
+        piWsPing = null;
+      }
+      if (piWsRetry) clearTimeout(piWsRetry);
+      piWsRetry = setTimeout(connectPiCexSocket, 2000);
+    };
+    piWs.onerror = function () {
+      try {
+        piWs.close();
+      } catch (e) {}
+    };
   }
 
   function lockCfaParity() {
@@ -4393,17 +4488,17 @@
   function startLiveMarkets() {
     lockCfaParity();
     refreshPiCex();
+    connectPiCexSocket();
     refreshLiveMarketsRest();
     connectMarketsWebSocket();
-    /* Affichage à chaque seconde (le flux WS arrive en continu) */
+    /* Le flux Gate pousse chaque changement. L'affichage suit à la seconde. */
     if (window.__dcsMarketsTimer) clearInterval(window.__dcsMarketsTimer);
     window.__dcsMarketsTimer = setInterval(paintLiveMarkets, 1000);
-    /* Filet de secours REST si le WS coupe longtemps */
     if (window.__dcsMarketsRestTimer) clearInterval(window.__dcsMarketsRestTimer);
     window.__dcsMarketsRestTimer = setInterval(() => {
       refreshPiCex();
       if (!marketsWs || marketsWs.readyState !== 1) refreshLiveMarketsRest();
-    }, 15000);
+    }, 1000);
   }
 
   function getFeePercent(kind, usdValue) {
