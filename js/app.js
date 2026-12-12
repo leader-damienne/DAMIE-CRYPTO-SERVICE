@@ -286,11 +286,10 @@
     const pi = DCS.markets.find((m) => m.id === "pi");
     const ch = pi ? Number(pi.change24h) || 0 : 0;
     const cls = ch >= 0 ? "up" : "down";
-    const venue = DCS.PI_VENUE || "CEX";
     if (changeEl) {
       changeEl.innerHTML = peg > 0
-        ? `<span class="${cls}">${fmt.change(ch)}</span><span style="color:var(--muted)">24h · ${venue}</span>`
-        : `<span style="color:var(--muted)">Cours CEX…</span>`;
+        ? `<span class="${cls}">${fmt.change(ch)}</span><span style="color:var(--muted)">24h</span>`
+        : `<span style="color:var(--muted)">Cours…</span>`;
     }
     if (highEl) highEl.textContent = peg > 0 ? fmt.piUsd(pi && pi.high > 0 ? pi.high : peg) : "…";
     if (lowEl) lowEl.textContent = peg > 0 ? fmt.piUsd(pi && pi.low > 0 ? pi.low : peg) : "…";
@@ -298,9 +297,9 @@
     const statEl = document.getElementById("pi-stat-price");
     if (statEl) statEl.textContent = peg > 0 ? pegLabel : "…";
     const footEl = document.getElementById("pi-footer-price");
-    if (footEl) footEl.textContent = peg > 0 ? "PI COIN · " + pegLabel + " · " + venue : "PI COIN · cours CEX…";
+    if (footEl) footEl.textContent = peg > 0 ? "PI COIN · " + pegLabel : "PI COIN · cours…";
     const rateEl = document.getElementById("wallet-pi-rate");
-    if (rateEl) rateEl.textContent = peg > 0 ? "1 PI = " + pegLabel + " · cours " + venue : "1 PI = cours CEX…";
+    if (rateEl) rateEl.textContent = peg > 0 ? "1 PI = " + pegLabel : "1 PI = cours…";
 
     const xofEl = document.getElementById("pi-xof");
     const xafEl = document.getElementById("pi-xaf");
