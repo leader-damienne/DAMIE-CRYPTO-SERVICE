@@ -613,7 +613,7 @@ insert into public.courses (slug, title, level, price_pi, description, content, 
 values
   ('intro-blockchain', 'Introduction à la blockchain', 'Débutant', 0.00003,
    'Les bases de la blockchain et de l''écosystème Pi.',
-   'Module 1 — Qu''est-ce qu''une blockchain ?\nModule 2 — Wallets et clés.\nModule 3 — PI COIN sur DCS ($314,159).\nModule 4 — Bonnes pratiques de sécurité.', 1),
+   'Module 1 — Qu''est-ce qu''une blockchain ?\nModule 2 — Wallets et clés.\nModule 3 — PI COIN sur DCS.\nModule 4 — Bonnes pratiques de sécurité.', 1),
   ('trading-debutants', 'Trading crypto pour débutants', 'Débutant', 0.00008,
    'Ordres, paires, lecture d''un carnet d''ordres.',
    'Module 1 — Marchés spot.\nModule 2 — Ordres market/limit.\nModule 3 — Gestion du risque.\nModule 4 — Utiliser PI COIN comme unité stable.', 2),
@@ -631,7 +631,7 @@ on conflict (slug) do update set price_pi = excluded.price_pi;
 insert into public.learning_articles (title, tag, body, published_at)
 select * from (values
   ('Pourquoi PI COIN est au cœur de DCS', 'Actualité',
-   'PI COIN est l''unité de compte stable de DAMIE CRYPTO SERVICE, fixée à $314,159. Elle sert au wallet, au swap, au marketplace et à l''Academy.',
+   'PI COIN est l''unité de compte de DAMIE CRYPTO SERVICE. Elle sert au wallet, au swap, au marketplace et à l''Academy.',
    '2026-08-05'::date),
   ('Guide : swap PI COIN → XOF / XAF', 'Tutoriel',
    '1) Ouvrez Swap. 2) Choisissez PI → XOF ou XAF. 3) Vérifiez le taux indicatif. 4) Confirmez. Les frais (1 %) sont prélevés en PI COIN.',

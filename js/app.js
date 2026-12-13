@@ -289,7 +289,7 @@
     if (changeEl) {
       changeEl.innerHTML = peg > 0
         ? `<span class="${cls}">${fmt.change(ch)}</span><span style="color:var(--muted)">24h</span>`
-        : `<span style="color:var(--muted)">Cours…</span>`;
+        : `<span style="color:var(--muted)">…</span>`;
     }
     if (highEl) highEl.textContent = peg > 0 ? fmt.piUsd(pi && pi.high > 0 ? pi.high : peg) : "…";
     if (lowEl) lowEl.textContent = peg > 0 ? fmt.piUsd(pi && pi.low > 0 ? pi.low : peg) : "…";
@@ -297,9 +297,9 @@
     const statEl = document.getElementById("pi-stat-price");
     if (statEl) statEl.textContent = peg > 0 ? pegLabel : "…";
     const footEl = document.getElementById("pi-footer-price");
-    if (footEl) footEl.textContent = peg > 0 ? "PI COIN · " + pegLabel : "PI COIN · cours…";
+    if (footEl) footEl.textContent = peg > 0 ? "PI COIN · " + pegLabel : "PI COIN";
     const rateEl = document.getElementById("wallet-pi-rate");
-    if (rateEl) rateEl.textContent = peg > 0 ? "1 PI = " + pegLabel : "1 PI = cours…";
+    if (rateEl) rateEl.textContent = peg > 0 ? "1 PI = " + pegLabel : "1 PI = …";
 
     const xofEl = document.getElementById("pi-xof");
     const xafEl = document.getElementById("pi-xaf");
@@ -1097,7 +1097,7 @@
     if (walletEl) {
       if (!list.length) {
         walletEl.innerHTML =
-          `<div class="feed-post"><div class="meta">Info</div><p>PI COIN : <strong style="color:var(--gold-bright)">${fmt.piUsd()}</strong> · cours CEX · aucune notification récente.</p></div>`;
+          `<div class="feed-post"><div class="meta">Info</div><p>PI COIN : <strong style="color:var(--gold-bright)">${fmt.piUsd()}</strong> · aucune notification récente.</p></div>`;
       } else {
         walletEl.innerHTML = list
           .slice(0, 8)
@@ -1156,6 +1156,12 @@
     );
   }
 
+  function stripLegacyPiPeg(text) {
+    return String(text || "")
+      .replace(/\$?\s*314[\s\u00a0\u202f]?159/g, "")
+      .replace(/[ \t]{2,}/g, " ");
+  }
+
   function renderCourses() {
     const el = document.getElementById("courses-list");
     if (!el || !window.DCS) return;
@@ -1182,7 +1188,7 @@
           if (c.content) {
             body +=
               '<p class="course-unlocked" style="margin-top:0.55rem;font-size:0.82rem;white-space:pre-wrap;color:var(--text)">' +
-              escapeHtml(c.content) +
+              escapeHtml(stripLegacyPiPeg(c.content)) +
               "</p>";
           }
         }
@@ -1195,7 +1201,7 @@
           "<p>" +
           escapeHtml(c.level) +
           " · " +
-          escapeHtml(c.desc || "") +
+          escapeHtml(stripLegacyPiPeg(c.desc || "")) +
           "</p>" +
           body +
           "</div>" +
@@ -1272,7 +1278,7 @@
           '<div class="article-body" data-article-body="' +
           escapeHtml(a.id || "") +
           '" hidden style="margin-top:0.65rem;font-size:0.88rem;white-space:pre-wrap">' +
-          escapeHtml(a.body || "") +
+          escapeHtml(stripLegacyPiPeg(a.body || "")) +
           "</div>" +
           "</div>" +
           '<button class="trade-btn" type="button" data-read="' +
