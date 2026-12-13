@@ -254,13 +254,16 @@
     if (!el || !window.DCS) return;
     const items = DCS.markets
       .map((m) => {
+        if (m.symbol === "PI") {
+          const cls = m.change24h >= 0 ? "up" : "down";
+          const label = Number(m.price) > 0 ? fmt.piUsd(m.price) : "…";
+          return `<span class="ticker-item"><strong>${m.pair}</strong> ${label} <span class="${cls}">${fmt.change(m.change24h)}</span></span>`;
+        }
         if (m.stable) {
           const label =
-            m.symbol === "PI"
-              ? fmt.usd(m.price, 0)
-              : m.symbol === "XOF" || m.symbol === "XAF"
-                ? "≈ " + DCS.CFA_PER_USD + "/$"
-                : fmt.usd(m.price);
+            m.symbol === "XOF" || m.symbol === "XAF"
+              ? "≈ " + DCS.CFA_PER_USD + "/$"
+              : fmt.usd(m.price);
           return `<span class="ticker-item"><strong>${m.pair}</strong> ${label} <span class="up">Stable</span></span>`;
         }
         const cls = m.change24h >= 0 ? "up" : "down";
@@ -300,6 +303,8 @@
     if (footEl) footEl.textContent = peg > 0 ? "PI COIN · " + pegLabel : "PI COIN";
     const rateEl = document.getElementById("wallet-pi-rate");
     if (rateEl) rateEl.textContent = peg > 0 ? "1 PI = " + pegLabel : "1 PI = …";
+    const feedPrice = document.getElementById("wallet-pi-feed-price");
+    if (feedPrice) feedPrice.textContent = peg > 0 ? pegLabel : "…";
 
     const xofEl = document.getElementById("pi-xof");
     const xafEl = document.getElementById("pi-xaf");
@@ -522,7 +527,9 @@
           (hide ? "•••• " + a.symbol : amountLabel + " " + a.symbol) +
           "</strong>" +
           '<div style="font-size:0.75rem;color:var(--muted)">' +
-          (hide ? "$••••" : fmt.usd(value, 2)) +
+          (hide
+            ? "$••••"
+            : (a.symbol === "PI" && price > 0 ? fmt.piUsd(price) + " · " : "") + fmt.usd(value, 2)) +
           "</div>" +
           "</div>" +
           "</div>"
@@ -1097,7 +1104,7 @@
     if (walletEl) {
       if (!list.length) {
         walletEl.innerHTML =
-          `<div class="feed-post"><div class="meta">Info</div><p>PI COIN : <strong style="color:var(--gold-bright)">${fmt.piUsd()}</strong> · aucune notification récente.</p></div>`;
+          `<div class="feed-post"><div class="meta">Info</div><p>PI COIN : <strong id="wallet-pi-feed-price" style="color:var(--gold-bright)">${fmt.piUsd()}</strong> · aucune notification récente.</p></div>`;
       } else {
         walletEl.innerHTML = list
           .slice(0, 8)
@@ -4383,20 +4390,24 @@
   }
 
   function paintLiveMarkets() {
-    if (!marketsDirty || !window.DCS || !DCS.markets) return;
-    marketsDirty = false;
-    lockCfaParity();
-    DCS.marketsLiveAt = Date.now();
-    setMarketsLiveStatus(true, new Date().toLocaleTimeString("fr-FR"));
-    if (document.getElementById("ticker-track")) renderTicker();
-    if (document.getElementById("pi-price")) renderPiSpotlight();
-    if (document.getElementById("markets-body")) {
-      const input = document.getElementById("market-search");
-      renderMarkets(input ? input.value : "");
+    if (!window.DCS || !DCS.markets) return;
+    if (marketsDirty) {
+      marketsDirty = false;
+      lockCfaParity();
+      DCS.marketsLiveAt = Date.now();
+      setMarketsLiveStatus(true, new Date().toLocaleTimeString("fr-FR"));
+      if (document.getElementById("ticker-track")) renderTicker();
+      if (document.getElementById("markets-body")) {
+        const input = document.getElementById("market-search");
+        renderMarkets(input ? input.value : "");
+      }
+      if (document.getElementById("wallet-assets") && typeof renderWallet === "function") {
+        renderWallet();
+      }
     }
-    if (document.getElementById("wallet-assets") && typeof renderWallet === "function") {
-      renderWallet();
-    }
+    renderPiSpotlight();
+    if (typeof window.__dcsRefreshSwapQuote === "function") window.__dcsRefreshSwapQuote();
+    if (typeof window.__dcsRefreshTransferQuote === "function") window.__dcsRefreshTransferQuote();
   }
 
   async function refreshLiveMarketsRest() {
@@ -4721,6 +4732,7 @@
       syncSlipButtons();
     }
 
+    window.__dcsRefreshSwapQuote = calc;
     [from, to, amount].forEach((el) => {
       el.addEventListener("input", calc);
       el.addEventListener("change", calc);
@@ -4972,6 +4984,7 @@
       renderFeeBreakdown(feeBox, lastFee, "transfert");
     }
 
+    window.__dcsRefreshTransferQuote = updateHint;
     asset.addEventListener("change", fillCountries);
     country.addEventListener("change", () => {
       fillMethods();
