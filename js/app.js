@@ -7181,10 +7181,18 @@
       el.setAttribute("translate", "no");
       el.setAttribute("lang", "en");
       el.setAttribute("data-brand-name", "");
-      if (!el.querySelector(".g")) {
-        el.innerHTML =
-          '<span class="g">DAMIE</span> <span class="w">CRYPTO</span> <span class="g">SERVICE</span>';
-      }
+      var count = 0;
+      el.innerHTML = String(appName)
+        .split("")
+        .map(function (ch) {
+          if (ch === " ") return " ";
+          var piece =
+            '<span class="brand-letter" style="--i:' + count + '">' + ch + "</span>";
+          count += 1;
+          return piece;
+        })
+        .join("");
+      el.style.setProperty("--brand-count", String(count || 18));
     });
     /* Preserve founder-footer label start when translated */
     document.querySelectorAll(".founder-footer").forEach((el) => {
