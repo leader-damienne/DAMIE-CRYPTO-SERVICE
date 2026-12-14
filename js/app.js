@@ -1,4 +1,24 @@
 (function () {
+  function paintShiningNames(name) {
+    var label = name || (window.DCS && DCS.APP_NAME) || "DAMIE CRYPTO SERVICE";
+    document.querySelectorAll(".brand-name, .hero-kicker, .hero-title [data-brand-name]").forEach(function (el) {
+      var count = 0;
+      el.innerHTML = String(label)
+        .split("")
+        .map(function (ch) {
+          if (ch === " ") return " ";
+          var piece = '<span class="brand-letter" style="--i:' + count + '">' + ch + "</span>";
+          count += 1;
+          return piece;
+        })
+        .join("");
+      el.style.setProperty("--brand-count", String(count || 18));
+      el.setAttribute("translate", "no");
+      el.setAttribute("lang", "en");
+    });
+  }
+  paintShiningNames();
+
   const fmt = {
     usd(n, digits) {
       if (n > 0 && n < 0.01) {
@@ -7172,28 +7192,16 @@
     document.querySelectorAll("[data-brand-name]").forEach((el) => {
       el.setAttribute("translate", "no");
       el.setAttribute("lang", "en");
-      /* Ne pas écraser le logo header (spans or/blanc) */
-      if (!el.classList.contains("brand-name")) {
-        el.textContent = appName;
+      if (
+        el.classList.contains("brand-name") ||
+        el.classList.contains("hero-kicker") ||
+        el.closest(".hero-title")
+      ) {
+        return;
       }
+      el.textContent = appName;
     });
-    document.querySelectorAll(".brand-name").forEach((el) => {
-      el.setAttribute("translate", "no");
-      el.setAttribute("lang", "en");
-      el.setAttribute("data-brand-name", "");
-      var count = 0;
-      el.innerHTML = String(appName)
-        .split("")
-        .map(function (ch) {
-          if (ch === " ") return " ";
-          var piece =
-            '<span class="brand-letter" style="--i:' + count + '">' + ch + "</span>";
-          count += 1;
-          return piece;
-        })
-        .join("");
-      el.style.setProperty("--brand-count", String(count || 18));
-    });
+    paintShiningNames(appName);
     /* Preserve founder-footer label start when translated */
     document.querySelectorAll(".founder-footer").forEach((el) => {
       const strong = el.querySelector("strong");

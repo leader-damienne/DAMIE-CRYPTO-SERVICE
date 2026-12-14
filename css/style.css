@@ -224,7 +224,7 @@ ul {
 }
 
 .brand-name {
-  --brand-step: 0.28s;
+  --brand-step: 0.5s;
   font-family: var(--font-display);
   font-size: 0.82rem;
   font-weight: 600;
@@ -241,7 +241,15 @@ ul {
   color: #ffffff;
 }
 
-.brand-name .brand-letter {
+.brand-name,
+.hero-kicker,
+.hero-title {
+  --brand-step: 0.5s;
+}
+
+.brand-name .brand-letter,
+.hero-kicker .brand-letter,
+.hero-title .brand-letter {
   display: inline-block;
   color: #ffffff;
   animation: brand-letter-shine calc(var(--brand-count, 18) * var(--brand-step)) linear infinite;
@@ -255,17 +263,10 @@ ul {
     color: #ffffff;
     text-shadow: none;
   }
-  2.2% {
-    color: #f6d56a;
-    text-shadow: 0 0 8px rgba(246, 213, 106, 0.95);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .brand-name .brand-letter {
-    animation: none;
-    color: #ffffff;
-    text-shadow: none;
+  0.35%,
+  5% {
+    color: #ffd56a;
+    text-shadow: 0 0 12px rgba(255, 213, 106, 0.95);
   }
 }
 
