@@ -263,14 +263,19 @@ ul {
   100% {
     color: #ffffff;
     text-shadow: none;
+    filter: drop-shadow(0 0 0 transparent);
     transform: translateY(0);
   }
   2.8% {
-    color: #fff6c8;
+    color: #fffef6;
     text-shadow:
-      0 0 0.15em #fff,
-      0 0 0.35em #ffd56a,
-      0 0 0.7em #ffb020;
+      0 0 2px #fff,
+      0 0 8px #fff,
+      0 0 16px #ffe082,
+      0 0 24px #ffb300;
+    filter:
+      drop-shadow(0 0 4px #fff)
+      drop-shadow(0 0 12px #ffd56a);
     transform: translateY(-0.42em);
   }
 }
