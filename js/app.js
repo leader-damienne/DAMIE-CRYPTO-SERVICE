@@ -264,7 +264,7 @@
       const resolved = item.symbol === "PI" || item.iconClass === "pi"
         ? "assets/coins/pi.png"
         : src;
-      return `<span class="coin-icon ${piClass} ${sizeClass || ""}"><img src="${resolved}" alt="${alt}" width="34" height="34" loading="lazy" /></span>`;
+      return `<span class="coin-icon ${piClass} ${sizeClass || ""}"><img src="${resolved}" alt="${alt}" width="34" height="34" /></span>`;
     }
     return `<span class="coin-icon ${item.iconClass || ""} ${sizeClass || ""}">${item.iconText || "?"}</span>`;
   }
@@ -339,16 +339,40 @@
     const tbody = document.getElementById("markets-body");
     if (!tbody || !window.DCS) return;
     const q = (filter || "").trim().toLowerCase();
-    const rows = DCS.markets
-      .filter((m) => {
-        if (!q) return true;
-        if (q === "fiat" || q === "cfa") return !!m.fiat || m.symbol === "USDT";
-        return (
-          m.symbol.toLowerCase().includes(q) ||
-          m.name.toLowerCase().includes(q) ||
-          m.pair.toLowerCase().includes(q)
-        );
-      })
+    const visible = DCS.markets.filter((m) => {
+      if (!q) return true;
+      if (q === "fiat" || q === "cfa") return !!m.fiat || m.symbol === "USDT";
+      return (
+        m.symbol.toLowerCase().includes(q) ||
+        m.name.toLowerCase().includes(q) ||
+        m.pair.toLowerCase().includes(q)
+      );
+    });
+    const existing = tbody.querySelectorAll("tr[data-id]");
+    const sameRows =
+      existing.length === visible.length &&
+      visible.every((m, i) => existing[i].getAttribute("data-id") === m.id);
+    if (sameRows) {
+      visible.forEach((m, i) => {
+        const up = m.change24h >= 0;
+        const changeCls = m.stable ? "change-up" : up ? "change-up" : "change-down";
+        const changeLabel = m.stable ? "0,00 % · Stable" : fmt.change(m.change24h);
+        const cells = existing[i].children;
+        if (cells[1]) cells[1].textContent = fmt.price(m);
+        if (cells[2]) {
+          cells[2].className = changeCls;
+          cells[2].textContent = changeLabel;
+        }
+        if (cells[3]) cells[3].textContent = fmt.vol(m.volume);
+        const line = existing[i].querySelector("polyline");
+        if (line) {
+          line.setAttribute("stroke", m.stable ? "#d4af37" : up ? "#0ecb81" : "#f6465d");
+          line.setAttribute("points", sparkPath(m.symbol.charCodeAt(0), up, !!m.stable));
+        }
+      });
+      return;
+    }
+    const rows = visible
       .map((m) => {
         const up = m.change24h >= 0;
         const changeCls = m.stable ? "change-up" : up ? "change-up" : "change-down";
@@ -522,16 +546,41 @@
     }
 
     let total = 0;
+    const assetKey = assets.map((a) => a.symbol).join("|");
+    const existingRows = list.querySelectorAll(".asset-row");
+    const sameAssets = list.dataset.assetKey === assetKey && existingRows.length === assets.length;
+    function assetFigures(a) {
+      const market = DCS.markets.find((m) => m.symbol === a.symbol);
+      const price = market ? market.price : a.symbol === "PI" ? piPrice : 0;
+      const value = a.amount * price;
+      const amountLabel =
+        a.symbol === "XOF" || a.symbol === "XAF"
+          ? Number(a.amount).toLocaleString("fr-FR", { maximumFractionDigits: 0 })
+          : fmt.amount(a.amount);
+      const amountText = hide ? "•••• " + a.symbol : amountLabel + " " + a.symbol;
+      const valueText = hide
+        ? "$••••"
+        : (a.symbol === "PI" && price > 0 ? fmt.piUsd(price) + " · " : "") + fmt.usd(value, 2);
+      return { value: value, amountText: amountText, valueText: valueText };
+    }
+    if (sameAssets) {
+      assets.forEach((a, i) => {
+        const fig = assetFigures(a);
+        total += fig.value;
+        const strong = existingRows[i].querySelector("strong");
+        const val = existingRows[i].querySelector(".asset-usd");
+        if (strong) strong.textContent = fig.amountText;
+        if (val) val.textContent = fig.valueText;
+      });
+      if (countEl) countEl.textContent = assets.length + " jetons";
+      if (totalEl) totalEl.textContent = hide ? "$••••" : fmt.usd(total, 2);
+      return;
+    }
+    list.dataset.assetKey = assetKey;
     list.innerHTML = assets
       .map((a) => {
-        const market = DCS.markets.find((m) => m.symbol === a.symbol);
-        const price = market ? market.price : a.symbol === "PI" ? piPrice : 0;
-        const value = a.amount * price;
-        total += value;
-        const amountLabel =
-          a.symbol === "XOF" || a.symbol === "XAF"
-            ? Number(a.amount).toLocaleString("fr-FR", { maximumFractionDigits: 0 })
-            : fmt.amount(a.amount);
+        const fig = assetFigures(a);
+        total += fig.value;
         return (
           '<div class="asset-row">' +
           '<div class="coin-cell">' +
@@ -544,12 +593,10 @@
           "</div>" +
           '<div style="text-align:right">' +
           "<strong>" +
-          (hide ? "•••• " + a.symbol : amountLabel + " " + a.symbol) +
+          fig.amountText +
           "</strong>" +
-          '<div style="font-size:0.75rem;color:var(--muted)">' +
-          (hide
-            ? "$••••"
-            : (a.symbol === "PI" && price > 0 ? fmt.piUsd(price) + " · " : "") + fmt.usd(value, 2)) +
+          '<div class="asset-usd" style="font-size:0.75rem;color:var(--muted)">' +
+          fig.valueText +
           "</div>" +
           "</div>" +
           "</div>"
