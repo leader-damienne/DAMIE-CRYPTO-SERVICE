@@ -252,22 +252,9 @@ ul {
 .hero-title .brand-letter {
   display: inline-block;
   color: #ffffff;
-  animation:
-    brand-letter-wave 1.15s ease-in-out infinite,
-    brand-letter-shine calc(var(--brand-count, 18) * var(--brand-step)) linear infinite;
-  animation-delay:
-    calc(var(--i) * 0.07s),
-    calc(var(--i) * var(--brand-step));
-}
-
-@keyframes brand-letter-wave {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-0.42em);
-  }
+  transform: translateY(0);
+  animation: brand-letter-shine calc(var(--brand-count, 18) * var(--brand-step)) linear infinite;
+  animation-delay: calc(var(--i) * var(--brand-step));
 }
 
 @keyframes brand-letter-shine {
@@ -276,6 +263,7 @@ ul {
   100% {
     color: #ffffff;
     text-shadow: none;
+    transform: translateY(0);
   }
   2.8% {
     color: #fff6c8;
@@ -283,6 +271,7 @@ ul {
       0 0 0.15em #fff,
       0 0 0.35em #ffd56a,
       0 0 0.7em #ffb020;
+    transform: translateY(-0.42em);
   }
 }
 
