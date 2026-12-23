@@ -519,6 +519,37 @@ ul {
   animation: fade-up 0.7s 0.3s ease both;
 }
 
+.pi-purchase-section {
+  padding-top: 1.25rem;
+  padding-bottom: 0.25rem;
+}
+
+.pi-purchase-offer {
+  margin: 0.9rem 0 0.4rem;
+  font-size: 1.05rem;
+}
+
+.pi-purchase-rows {
+  display: grid;
+  gap: 0.45rem;
+  margin: 0.8rem 0 1rem;
+}
+
+.pi-purchase-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  align-items: baseline;
+}
+
+.pi-purchase-row span {
+  color: var(--muted);
+}
+
+.pi-purchase-row strong {
+  text-align: right;
+}
+
 .pi-spotlight {
   position: relative;
   padding: 1.75rem 1.5rem;

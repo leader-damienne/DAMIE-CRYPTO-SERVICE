@@ -98,6 +98,105 @@
     }
   }
 
+  /** Version inscription : Swap et Transfer restent visibles, marqués indisponibles. */
+  function applyPiListingMode() {
+    if (!isEcosystemMode()) return;
+    const page = (location.pathname.split("/").pop() || "").toLowerCase();
+    if (page === "swap.html" || page === "transfer.html") {
+      const main = document.querySelector("main");
+      if (main && !document.getElementById("pi-only-notice")) {
+        const notice = document.createElement("div");
+        notice.id = "pi-only-notice";
+        notice.className = "panel";
+        notice.style.margin = "0 auto 1rem";
+        notice.style.maxWidth = "920px";
+        notice.innerHTML =
+          "<h3>Indisponible</h3>" +
+          "<p style=\"color:var(--muted);margin-top:0.6rem\">Cet échange est indisponible. Les paiements sont indisponibles tant que l’approbation du portefeuille sortant est en cours.</p>";
+        const hero = main.querySelector(".page-hero");
+        if (hero && hero.nextSibling) main.insertBefore(notice, hero.nextSibling);
+        else main.insertBefore(notice, main.firstChild);
+      }
+      const swapBtn = document.getElementById("swap-confirm");
+      const transferBtn = document.getElementById("tr-confirm");
+      if (swapBtn) {
+        swapBtn.disabled = true;
+        swapBtn.textContent = "Indisponible";
+      }
+      if (transferBtn) {
+        transferBtn.disabled = true;
+        transferBtn.textContent = "Indisponible";
+      }
+    }
+    const withdrawBtn = document.getElementById("pi-withdraw-btn");
+    const withdrawAmount = document.getElementById("pi-withdraw-amount");
+    const withdrawStatus = document.getElementById("pi-withdraw-status");
+    const withdrawPanel = document.getElementById("wallet-withdraw");
+    if (withdrawPanel) {
+      const title = withdrawPanel.querySelector("h3");
+      const lead = withdrawPanel.querySelector("p");
+      if (title) title.textContent = "Paiements sortants";
+      if (lead) lead.textContent = "Les paiements sont indisponibles tant que l’approbation du portefeuille sortant est en cours.";
+    }
+    if (withdrawAmount) withdrawAmount.disabled = true;
+    if (withdrawBtn) {
+      withdrawBtn.disabled = true;
+      withdrawBtn.textContent = "Paiements indisponibles";
+    }
+    if (withdrawStatus) {
+      withdrawStatus.textContent = "Les paiements sont indisponibles tant que l’approbation du portefeuille sortant est en cours.";
+    }
+    const withdrawLink = document.querySelector('a[href="#wallet-withdraw"]');
+    if (withdrawLink) withdrawLink.textContent = "Paiements indisponibles";
+    markSwapTransferUnavailable();
+  }
+
+  function unavailableServiceFromHref(href) {
+    const raw = String(href || "").toLowerCase();
+    if (/swap\.html/.test(raw)) return "swap";
+    if (/transfer\.html/.test(raw)) return "transfer";
+    return "";
+  }
+
+  function unavailableServiceLabel(file, current) {
+    const text = String(current || "").replace(/\s+/g, " ").trim();
+    if (!text || /indisponible/i.test(text)) return "";
+    const base = file === "swap" ? "Swap" : "Transfer";
+    if (/^(dcs\s+)?(swap|transfer|transfert|transferência|المبادلة|التحويل)$/i.test(text)) {
+      return base + " (Indisponible)";
+    }
+    if (/^(swap pi coin|trader pi coin)$/i.test(text)) return base + " (Indisponible)";
+    return "";
+  }
+
+  function markSwapTransferUnavailable() {
+    if (!isEcosystemMode()) return;
+    document.querySelectorAll("a[href]").forEach(function (a) {
+      const file = unavailableServiceFromHref(a.getAttribute("href"));
+      if (!file) return;
+      const h3 = a.querySelector("h3");
+      if (h3) {
+        const next = unavailableServiceLabel(file, h3.textContent);
+        if (next) h3.textContent = next;
+        return;
+      }
+      const navLabel = a.querySelector(".nav-label");
+      if (navLabel) {
+        const next = unavailableServiceLabel(file, navLabel.textContent);
+        if (next) navLabel.textContent = next;
+        return;
+      }
+      if (a.querySelector("svg, img, .nav-illust")) return;
+      const next = unavailableServiceLabel(file, a.textContent);
+      if (next) a.textContent = next;
+    });
+    document.querySelectorAll(".page-hero h1 span").forEach(function (span) {
+      const text = String(span.textContent || "").trim();
+      if (/^swap$/i.test(text)) span.textContent = "Swap (Indisponible)";
+      if (/^transfer$/i.test(text)) span.textContent = "Transfer (Indisponible)";
+    });
+  }
+
   /** Toast visible + rafraîchissement liste (la persistance DB vient du trigger SQL / RPC) */
   function showToast(title, body) {
     try {
@@ -397,7 +496,7 @@
               <polyline fill="none" stroke="${stroke}" stroke-width="1.8" points="${sparkPath(m.symbol.charCodeAt(0), up, !!m.stable)}" />
             </svg>
           </td>
-          <td><button class="trade-btn" type="button" data-swap="${m.symbol}">Swap</button></td>
+          <td><button class="trade-btn" type="button" data-swap="${m.symbol}"${isEcosystemMode() ? " disabled" : ""}>${isEcosystemMode() ? "Indisponible" : "Swap"}</button></td>
         </tr>`;
       })
       .join("");
@@ -406,6 +505,7 @@
     tbody.querySelectorAll("[data-swap]").forEach((btn) => {
       btn.addEventListener("click", (e) => {
         e.stopPropagation();
+        if (isEcosystemMode()) return;
         const to = btn.dataset.swap;
         const from = to === "PI" ? "XOF" : "PI";
         location.href = "swap.html?from=" + encodeURIComponent(from) + "&to=" + encodeURIComponent(to);
@@ -419,9 +519,10 @@
     (DCS.wallet || []).forEach((w) => {
       bySymbol[w.symbol] = w;
     });
-    const markets = Array.isArray(DCS.markets) && DCS.markets.length
+    const markets = (Array.isArray(DCS.markets) && DCS.markets.length
       ? DCS.markets
-      : [{ symbol: "PI", name: "PI COIN", iconClass: "pi", logo: "assets/coins/pi.png" }];
+      : [{ symbol: "PI", name: "PI COIN", iconClass: "pi", logo: "assets/coins/pi.png" }]
+    );
     let assets = markets.map((m) => {
       const held = bySymbol[m.symbol];
       return {
@@ -844,6 +945,10 @@
     }
 
     async function startWithdraw() {
+      if (isEcosystemMode()) {
+        setStatus("Les paiements sont indisponibles tant que l’approbation du portefeuille sortant est en cours.", true);
+        return;
+      }
       if (!(DCS.user && DCS.user.id && DCS.user.loggedIn)) {
         setStatus("Connectez-vous avec Pi avant de retirer.", true);
         alert("Connectez-vous avec Pi (Allow), puis réessayez Retirer.");
@@ -3016,12 +3121,25 @@
     const total = payable.reduce(function (sum, item) {
       return sum + (Number(item.pricePi) || 0);
     }, 0);
+    const recipients = payable
+      .map(function (item) {
+        const article = findArticle(item.id);
+        const seller = (article && article.author) || item.author || "Vendeur";
+        return seller + " · " + formatPiAmount(item.pricePi);
+      })
+      .join("\n");
     const ok = confirm(
       "Payer " +
         payable.length +
-        " article(s) pour " +
-        total +
-        " PI COIN ?\n\nPaiement exclusivement en PI COIN."
+        " article(s) ?\n\nDestinataires :\n" +
+        recipients +
+        "\n\nMontant : " +
+        formatPiAmount(total) +
+        "\nFrais : " +
+        formatPiAmount(purchaseFeePi()) +
+        "\nTotal : " +
+        formatPiAmount(total + purchaseFeePi()) +
+        "\n\nPaiement exclusivement en PI COIN."
     );
     if (!ok) return;
     const checkoutBtn = document.getElementById("cart-checkout-btn");
@@ -3473,11 +3591,11 @@
     const ok = confirm(
       "Acheter « " +
         article.title +
-        " » pour " +
-        article.pricePi +
-        " PI COIN ?\n\nVendeur : " +
-        article.author +
-        "\nPaiement exclusivement en PI COIN (" + fmt.piUsd() + ")."
+        " » ?\n\n" +
+        purchaseConfirmText(article.author || "Vendeur", article.pricePi) +
+        "\n\nPaiement exclusivement en PI COIN (" +
+        fmt.piUsd() +
+        ")."
     );
     if (!ok) return;
     if (!article.id || typeof article.id === "number") {
@@ -4827,6 +4945,10 @@
 
     if (confirmBtn) {
       confirmBtn.addEventListener("click", async () => {
+        if (isEcosystemMode()) {
+          alert("Indisponible. Les paiements sont indisponibles tant que l’approbation du portefeuille sortant est en cours.");
+          return;
+        }
         const qty = parseFloat(String(amount.value).replace(",", ".")) || 0;
         if (qty <= 0) {
           alert("Indiquez un montant valide.");
@@ -5077,6 +5199,10 @@
 
     if (confirmBtn) {
       confirmBtn.addEventListener("click", async () => {
+        if (isEcosystemMode()) {
+          alert("Indisponible. Les paiements sont indisponibles tant que l’approbation du portefeuille sortant est en cours.");
+          return;
+        }
         const qty = parseFloat(String((amount && amount.value) || "").replace(",", ".")) || 0;
         const dest = (destInput && destInput.value) || "";
         const payMethod = (method && method.value) || "";
@@ -6373,6 +6499,9 @@
         }
       });
     }
+    try {
+      applyPiListingMode();
+    } catch (eListingNav) {}
   }
 
   function requireAuth(page) {
@@ -7263,10 +7392,16 @@
         "</strong> · " +
         leaderEl.outerHTML;
     });
+    try {
+      applyPiListingMode();
+    } catch (eListingApply) {}
   }
 
   function setupLanguage() {
     applyLanguage(getSavedLanguage());
+    try {
+      applyPiListingMode();
+    } catch (eListingLang) {}
 
     const select = document.getElementById("app-language");
     const saveBtn = document.getElementById("save-language");
@@ -7344,6 +7479,154 @@
     } catch (e) {}
   }
 
+  function purchaseFeePi() {
+    return 0;
+  }
+
+  function formatPiAmount(n) {
+    const v = Number(n);
+    if (!isFinite(v)) return "0 PI";
+    return (
+      v.toLocaleString("fr-FR", {
+        minimumFractionDigits: 0,
+        maximumFractionDigits: 8
+      }) + " PI"
+    );
+  }
+
+  function purchaseConfirmText(recipient, amountPi) {
+    const amount = Number(amountPi) || 0;
+    const fee = purchaseFeePi();
+    return (
+      "Destinataire : " +
+      (recipient || "—") +
+      "\nMontant : " +
+      formatPiAmount(amount) +
+      "\nFrais : " +
+      formatPiAmount(fee) +
+      "\nTotal : " +
+      formatPiAmount(amount + fee)
+    );
+  }
+
+  function renderPurchaseDetails(el, recipient, amountPi) {
+    if (!el) return;
+    const amount = Number(amountPi) || 0;
+    const fee = purchaseFeePi();
+    el.innerHTML =
+      '<div class="pi-purchase-row"><span>Destinataire</span><strong>' +
+      escapeHtml(recipient || "—") +
+      "</strong></div>" +
+      '<div class="pi-purchase-row"><span>Montant</span><strong>' +
+      escapeHtml(formatPiAmount(amount)) +
+      "</strong></div>" +
+      '<div class="pi-purchase-row"><span>Frais</span><strong>' +
+      escapeHtml(formatPiAmount(fee)) +
+      "</strong></div>" +
+      '<div class="pi-purchase-row"><span>Total</span><strong>' +
+      escapeHtml(formatPiAmount(amount + fee)) +
+      "</strong></div>";
+  }
+
+  async function setupHomePurchase() {
+    const panel = document.getElementById("pi-purchase-panel");
+    if (!panel) return;
+    const offer = document.getElementById("pi-purchase-offer");
+    const details = document.getElementById("pi-purchase-details");
+    const btn = document.getElementById("pi-purchase-btn");
+    const status = document.getElementById("pi-purchase-status");
+    if (!offer || !details || !btn) return;
+
+    let choice = null;
+    try {
+      if (DCS.backend && typeof DCS.backend.loadListings === "function") {
+        await DCS.backend.loadListings();
+      }
+    } catch (eList) {}
+    const listing = (DCS.marketplace || []).find(function (a) {
+      if (!a || a.id == null || typeof a.id === "number") return false;
+      if (DCS.user && DCS.user.id && String(a.sellerId) === String(DCS.user.id)) return false;
+      if (isPurchased(a.id)) return false;
+      return true;
+    });
+    if (listing) {
+      choice = {
+        kind: "listing",
+        id: listing.id,
+        title: listing.title || "Article",
+        recipient: listing.author || "Vendeur",
+        amount: Number(listing.pricePi) || 0
+      };
+    } else {
+      try {
+        if (DCS.backend && typeof DCS.backend.loadCourses === "function") {
+          await DCS.backend.loadCourses();
+        }
+      } catch (eCourse) {}
+      const course = (DCS.courses || []).find(function (c) {
+        return c && c.id && typeof c.id !== "number" && Number(c.pricePi) > 0 && !c.enrolled;
+      });
+      if (course) {
+        choice = {
+          kind: "course",
+          id: course.id,
+          title: course.title || "Cours",
+          recipient: "DAMIE CRYPTO SERVICE",
+          amount: Number(course.pricePi) || 0
+        };
+      }
+    }
+
+    if (!choice) {
+      offer.textContent = "Aucun achat disponible pour le moment.";
+      details.innerHTML = "";
+      btn.disabled = true;
+      btn.textContent = "Indisponible";
+      if (status) status.textContent = "";
+      return;
+    }
+
+    offer.innerHTML =
+      "<strong>" +
+      escapeHtml(choice.title) +
+      "</strong><p class=\"panel-note\" style=\"margin-top:0.4rem\">Paiement en PI COIN.</p>";
+    renderPurchaseDetails(details, choice.recipient, choice.amount);
+    btn.disabled = false;
+    btn.textContent = "Payer";
+    btn.onclick = async function () {
+      if (!(DCS.user && DCS.user.id && DCS.user.loggedIn)) {
+        location.href = "signin.html";
+        return;
+      }
+      btn.disabled = true;
+      if (status) status.textContent = "Paiement en cours…";
+      let res = null;
+      try {
+        if (choice.kind === "listing") res = await DCS.backend.buyListing(choice.id);
+        else res = await DCS.backend.enrollCourse(choice.id);
+      } catch (ePay) {
+        res = { ok: false, error: (ePay && ePay.message) || "Paiement impossible." };
+      }
+      if (!res || !res.ok) {
+        btn.disabled = false;
+        if (status) status.textContent = (res && res.error) || "Paiement impossible.";
+        return;
+      }
+      const total = choice.amount + purchaseFeePi();
+      if (status) {
+        status.textContent =
+          "Paiement effectué. Destinataire : " +
+          choice.recipient +
+          ". Total : " +
+          formatPiAmount(total) +
+          ".";
+      }
+      btn.textContent = "Payé";
+      btn.disabled = true;
+      pushTxNotice("Achat en Pi", choice.title + " · " + formatPiAmount(total), "market");
+    };
+  }
+
   async function boot() {
     detectPiBrowser();
     blockNewTabsInPi();
@@ -7375,6 +7658,9 @@
         }
       }
     } catch (eForce) {}
+    try {
+      applyPiListingMode();
+    } catch (eListing) {}
     /* Auth Pi immédiatement — avant hydrate (App Studio Verify) — init seulement, pas Allow */
     try {
       if (window.DCS && DCS.pi && typeof DCS.pi.startEarlyPiAuth === "function") {
@@ -7479,6 +7765,7 @@
       renderPiSpotlight();
       renderMarkets("");
       setupMarketSearch();
+      setupHomePurchase();
     }
     if (isWallet) {
       /* Une seule passe solide : hydrate → soldes → render (pas de re-Allow / pas de thrash) */

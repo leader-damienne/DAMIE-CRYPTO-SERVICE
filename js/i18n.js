@@ -37,6 +37,7 @@
       "index.hero.tagline":
         "La plateforme qui simplifie les transactions en Pi, l'apprentissage de la crypto et les services numériques en Afrique.",
       "index.cta.wallet": "Ouvrir le Wallet",
+      "index.cta.buy": "Acheter avec Pi",
       "index.cta.mission": "Mission & Vision",
       "index.pi.stable": "",
       "index.pi.sub": "PI/USDT",
@@ -143,6 +144,7 @@
       "index.hero.tagline":
         "The platform that simplifies Pi transactions, crypto learning and digital services in Africa.",
       "index.cta.wallet": "Open Wallet",
+      "index.cta.buy": "Buy with Pi",
       "index.cta.mission": "Mission & Vision",
       "index.pi.stable": "",
       "index.pi.sub": "PI/USDT",
@@ -249,6 +251,7 @@
       "index.hero.tagline":
         "A plataforma que simplifica as transações em Pi, a aprendizagem de cripto e os serviços digitais em África.",
       "index.cta.wallet": "Abrir carteira",
+      "index.cta.buy": "Comprar com Pi",
       "index.cta.mission": "Missão & Visão",
       "index.pi.stable": "",
       "index.pi.sub": "PI/USDT",
@@ -355,6 +358,7 @@
       "index.hero.tagline":
         "المنصة التي تبسّط معاملات Pi وتعلّم العملات الرقمية والخدمات الرقمية في أفريقيا.",
       "index.cta.wallet": "فتح المحفظة",
+      "index.cta.buy": "الشراء بـ Pi",
       "index.cta.mission": "المهمة والرؤية",
       "index.pi.stable": "",
       "index.pi.sub": "PI/USDT",
@@ -597,8 +601,8 @@
     if (pageName() !== "index.html") return;
     var map = [
       [".hero-tagline", "index.hero.tagline"],
-      [".hero-ctas .btn-gold", "index.cta.wallet"],
-      [".hero-ctas .btn-outline", "index.cta.mission"],
+      [".hero-ctas .btn-gold", "index.cta.buy"],
+      [".hero-ctas .btn-outline", "index.cta.wallet"],
       [".pi-live", "index.pi.stable"],
       [".pi-pair small", "index.pi.sub"],
       ["#markets .section-head h2", "index.markets.title"],

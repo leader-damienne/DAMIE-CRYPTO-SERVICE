@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'" /><noscript><link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" /></noscript>
-  <link rel="stylesheet" href="css/style.css?v=icon2" />
+  <link rel="stylesheet" href="css/style.css?v=hack2" />
 </head>
 <body>
   <div class="ticker" aria-hidden="true">
@@ -62,8 +62,8 @@
         <h1 class="hero-title"><span data-brand-name translate="no" lang="en" style="--brand-count:18"><span class="brand-letter" style="--i:0">D</span><span class="brand-letter" style="--i:1">A</span><span class="brand-letter" style="--i:2">M</span><span class="brand-letter" style="--i:3">I</span><span class="brand-letter" style="--i:4">E</span> <span class="brand-letter" style="--i:5">C</span><span class="brand-letter" style="--i:6">R</span><span class="brand-letter" style="--i:7">Y</span><span class="brand-letter" style="--i:8">P</span><span class="brand-letter" style="--i:9">T</span><span class="brand-letter" style="--i:10">O</span> <span class="brand-letter" style="--i:11">S</span><span class="brand-letter" style="--i:12">E</span><span class="brand-letter" style="--i:13">R</span><span class="brand-letter" style="--i:14">V</span><span class="brand-letter" style="--i:15">I</span><span class="brand-letter" style="--i:16">C</span><span class="brand-letter" style="--i:17">E</span></span></h1>
         <p class="hero-tagline">La plateforme qui simplifie les transactions en Pi, l'apprentissage de la crypto et les services numériques en Afrique.</p>
         <div class="hero-ctas">
-          <a class="btn btn-gold" href="wallet.html">Ouvrir le Wallet</a>
-          <a class="btn btn-outline" href="#vision">Mission &amp; Vision</a>
+          <a class="btn btn-gold" href="#achat-pi">Acheter avec Pi</a>
+          <a class="btn btn-outline" href="wallet.html">Ouvrir le Wallet</a>
         </div>
       </div>
 
@@ -84,6 +84,17 @@
           <div><span>Volume</span><strong id="pi-vol">—</strong></div>
         </div>
       </aside>
+    </div>
+  </section>
+
+  <section class="container section pi-purchase-section" id="achat-pi">
+    <div class="panel" id="pi-purchase-panel">
+      <h3>Achat en Pi</h3>
+      <p class="panel-note">Un seul achat. Le destinataire, le montant et les frais sont indiqués avant le paiement.</p>
+      <div id="pi-purchase-offer" class="pi-purchase-offer">Chargement de l’achat…</div>
+      <div id="pi-purchase-details" class="pi-purchase-rows"></div>
+      <button type="button" class="btn btn-gold" id="pi-purchase-btn" disabled>Payer</button>
+      <p id="pi-purchase-status" class="panel-note" style="margin-top:0.7rem"></p>
     </div>
   </section>
 
@@ -266,7 +277,7 @@
   <script src="js/data.js?v=cex4"></script>
   <script src="js/backend.js"></script>
   <script src="js/pi.js"></script>
-  <script src="js/i18n.js?v=cex4"></script>
-  <script src="js/app.js?v=cex8"></script>
+  <script src="js/i18n.js?v=hack2"></script>
+  <script src="js/app.js?v=hack3"></script>
 </body>
 </html>
