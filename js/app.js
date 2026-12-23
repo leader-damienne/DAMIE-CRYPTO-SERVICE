@@ -101,7 +101,7 @@
   /** Version inscription : Swap et Transfer restent visibles, marqués indisponibles. */
   function applyPiListingMode() {
     if (!isEcosystemMode()) return;
-    const page = (location.pathname.split("/").pop() || "").toLowerCase();
+    const page = pageName();
     if (page === "swap.html" || page === "transfer.html") {
       const main = document.querySelector("main");
       if (main && !document.getElementById("pi-only-notice")) {
@@ -153,8 +153,8 @@
 
   function unavailableServiceFromHref(href) {
     const raw = String(href || "").toLowerCase();
-    if (/swap\.html/.test(raw)) return "swap";
-    if (/transfer\.html/.test(raw)) return "transfer";
+    if (/(^|[\/?=])swap(\.html)?([?#&]|$)/.test(raw)) return "swap";
+    if (/(^|[\/?=])transfer(\.html)?([?#&]|$)/.test(raw)) return "transfer";
     return "";
   }
 
