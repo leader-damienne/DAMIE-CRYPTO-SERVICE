@@ -181,18 +181,33 @@ ul {
   overflow: hidden;
 }
 
-/* Logo carré : fond transparent, même couleur que le fond de page */
+/* Logo pro : cadre blanc, dessin agrandi et recentré horizontalement */
 .brand img,
 .hero-brand-line img,
 .footer-brand img,
 .contact-placeholder .logo-mark {
   display: block;
-  object-fit: contain;
-  object-position: center;
-  border: 0;
-  box-shadow: none;
-  background: transparent;
+  object-fit: cover;
+  object-position: 49% 42%;
+  border: 1.5px solid #ffffff;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.4);
+  background: #141414;
   padding: 0;
+  /* Fallback zoom (navigateurs sans object-view-box) */
+  transform: scale(1.28);
+  transform-origin: center center;
+}
+
+@supports (object-view-box: inset(16%)) {
+  .brand img,
+  .hero-brand-line img,
+  .footer-brand img,
+  .contact-placeholder .logo-mark {
+    transform: none;
+    /* Même zoom ; cadrage horizontal équilibré (DCS centré dans le cadre) */
+    object-view-box: inset(16% 17% 16% 15%);
+    object-position: 49% 42%;
+  }
 }
 
 .brand img {
