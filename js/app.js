@@ -127,15 +127,16 @@
         transferBtn.disabled = true;
         transferBtn.textContent = "Indisponible";
       }
-      if (!document.getElementById("pi-unavailable-watermark")) {
+      const hostBtn = swapBtn || transferBtn;
+      const host = hostBtn && hostBtn.closest(".panel");
+      if (host && !document.getElementById("pi-unavailable-watermark")) {
+        host.classList.add("pi-unavailable-host");
         const mark = document.createElement("div");
         mark.id = "pi-unavailable-watermark";
         mark.className = "pi-unavailable-watermark";
         mark.setAttribute("aria-hidden", "true");
-        let stamps = "";
-        for (let i = 0; i < 18; i++) stamps += "<span>INDISPONIBLE</span>";
-        mark.innerHTML = stamps;
-        document.body.appendChild(mark);
+        mark.innerHTML = "<span>INDISPONIBLE</span>";
+        host.appendChild(mark);
       }
     }
     const withdrawBtn = document.getElementById("pi-withdraw-btn");
