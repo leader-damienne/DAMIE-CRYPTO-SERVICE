@@ -188,14 +188,14 @@ ul {
 .contact-placeholder .logo-mark {
   display: block;
   object-fit: cover;
-  object-position: 49% 42%;
+  object-position: center 46%;
   border: 1.5px solid #ffffff;
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.4);
   background: #141414;
   padding: 0;
   /* Fallback zoom (navigateurs sans object-view-box) */
-  transform: scale(1.28);
-  transform-origin: center center;
+  transform: scale(1.48);
+  transform-origin: center 46%;
 }
 
 @supports (object-view-box: inset(16%)) {
@@ -204,9 +204,9 @@ ul {
   .footer-brand img,
   .contact-placeholder .logo-mark {
     transform: none;
-    /* Même zoom ; cadrage horizontal équilibré (DCS centré dans le cadre) */
-    object-view-box: inset(16% 17% 16% 15%);
-    object-position: 49% 42%;
+    /* Cadre inchangé ; DCS agrandi à l’intérieur pour rester lisible */
+    object-view-box: inset(14% 18% 16% 16%);
+    object-position: center center;
   }
 }
 
@@ -1821,13 +1821,6 @@ select.form-control {
 }
 
 @media (max-width: 900px) {
-  .brand img,
-  .hero-brand-line img,
-  .footer-brand img,
-  .contact-placeholder .logo-mark {
-    transform: none !important;
-  }
-
   .site-header {
     width: 100%;
     max-width: 100%;
