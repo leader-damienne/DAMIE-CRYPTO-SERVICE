@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'" /><noscript><link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" /></noscript>
-  <link rel="stylesheet" href="css/style.css?v=icon2" />
+  <link rel="stylesheet" href="css/style.css?v=hack6" />
 </head>
 <body>
   <div class="ticker"><div class="ticker-track" id="ticker-track"></div></div>
@@ -238,6 +238,38 @@
         <div class="market-stat"><span>Articles publiés</span><strong id="seller-stat-listings">0</strong></div>
         <div class="market-stat"><span>Boutique</span><strong id="seller-stat-name">—</strong></div>
         <div class="market-stat"><span>Paiement</span><strong>PI COIN</strong></div>
+      </div>
+
+      <div class="panel" id="seller-receipts-panel" style="margin-bottom:1.25rem">
+        <h3>Reçus et commandes</h3>
+        <p class="panel-note" style="margin-bottom:0.85rem">Historique des ventes. Une commande payée reste à traiter tant que la livraison n’est pas marquée résolue.</p>
+        <div class="seller-receipt-tools">
+          <div class="search-box" id="seller-receipt-search-wrap">
+            <span aria-hidden="true">⌕</span>
+            <input id="seller-receipt-search" type="search" placeholder="Rechercher un reçu, un article ou un acheteur…" autocomplete="off" />
+          </div>
+          <div class="seller-receipt-filters" role="group" aria-label="Filtrer les reçus">
+            <button type="button" class="mkt-filter-chip active" data-receipt-filter="all">Tous</button>
+            <button type="button" class="mkt-filter-chip" data-receipt-filter="open">À traiter</button>
+            <button type="button" class="mkt-filter-chip" data-receipt-filter="resolved">Résolus</button>
+          </div>
+        </div>
+        <p class="panel-note" id="seller-receipts-status" style="margin:0.75rem 0"></p>
+        <div class="markets-table-wrap" style="border:none;background:transparent">
+          <table class="markets-table">
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Article</th>
+                <th>Acheteur</th>
+                <th>Montant</th>
+                <th>Statut</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="seller-receipts-body"></tbody>
+          </table>
+        </div>
       </div>
 
       <!-- Étape 1 : inscription vendeur (obligatoire) -->
@@ -500,8 +532,8 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/config.js?v=flags3"></script>
   <script src="js/data.js?v=cex4"></script>
-  <script src="js/backend.js?v=flags3"></script>
+  <script src="js/backend.js?v=hack6"></script>
   <script src="js/i18n.js?v=cex4"></script>
-  <script src="js/app.js?v=hack4"></script>
+  <script src="js/app.js?v=hack6"></script>
 </body>
 </html>

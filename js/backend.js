@@ -1310,6 +1310,48 @@
         });
     },
 
+    loadSellerReceipts: function () {
+      var gate = this.requireClient();
+      if (!gate.ok) return Promise.resolve({ ok: false, error: gate.error, rows: [] });
+      if (!DCS.user.id) return Promise.resolve({ ok: false, error: "Non connecté.", rows: [] });
+      return gate.client.rpc("dcs_seller_receipts").then(function (res) {
+        if (res.error) {
+          DCS.sellerReceipts = [];
+          return { ok: false, error: res.error.message, rows: [] };
+        }
+        DCS.sellerReceipts = (res.data || []).map(function (row) {
+          return {
+            id: row.id,
+            listingId: row.listing_id,
+            title: row.title || "Article",
+            buyerId: row.buyer_id,
+            buyerName: row.buyer_name || "Acheteur",
+            pricePi: Number(row.price_pi) || 0,
+            status: row.status || "paid",
+            resolveNote: row.resolve_note || "",
+            date: row.created_at ? new Date(row.created_at).toLocaleDateString("fr-FR") : "",
+            resolvedDate: row.resolved_at ? new Date(row.resolved_at).toLocaleDateString("fr-FR") : ""
+          };
+        });
+        return { ok: true, rows: DCS.sellerReceipts };
+      });
+    },
+
+    resolveSellerOrder: function (purchaseId, note) {
+      var gate = this.requireClient();
+      if (!gate.ok) return Promise.resolve(gate);
+      if (!DCS.user.id) return Promise.resolve({ ok: false, error: "Non connecté." });
+      return gate.client
+        .rpc("dcs_resolve_marketplace_order", {
+          p_purchase_id: purchaseId,
+          p_note: note || ""
+        })
+        .then(function (res) {
+          if (res.error) return { ok: false, error: res.error.message };
+          return { ok: true, data: res.data };
+        });
+    },
+
     uploadMarketplacePhoto: function (file) {
       var gate = this.requireClient();
       if (!gate.ok) return Promise.resolve({ ok: false, error: gate.error });

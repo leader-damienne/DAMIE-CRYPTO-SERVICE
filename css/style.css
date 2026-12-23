@@ -550,6 +550,56 @@ ul {
   text-align: right;
 }
 
+.pi-unavailable-watermark {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  pointer-events: none;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-content: space-evenly;
+  justify-items: center;
+  gap: 2.5rem 1rem;
+  transform: rotate(-28deg) scale(1.25);
+  opacity: 0.28;
+}
+
+.pi-unavailable-watermark span {
+  color: #f6465d;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: clamp(1.15rem, 3.4vw, 2.1rem);
+  letter-spacing: 0.16em;
+  white-space: nowrap;
+  text-shadow: 0 0 1px rgba(246, 70, 93, 0.35);
+}
+
+@media (max-width: 700px) {
+  .pi-unavailable-watermark {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 2rem 0.5rem;
+  }
+}
+
+.seller-receipt-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.seller-receipt-tools .search-box {
+  margin-left: 0;
+  flex: 1 1 240px;
+}
+
+.seller-receipt-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
 .pi-spotlight {
   position: relative;
   padding: 1.75rem 1.5rem;

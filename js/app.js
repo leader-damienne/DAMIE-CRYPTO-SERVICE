@@ -127,6 +127,16 @@
         transferBtn.disabled = true;
         transferBtn.textContent = "Indisponible";
       }
+      if (!document.getElementById("pi-unavailable-watermark")) {
+        const mark = document.createElement("div");
+        mark.id = "pi-unavailable-watermark";
+        mark.className = "pi-unavailable-watermark";
+        mark.setAttribute("aria-hidden", "true");
+        let stamps = "";
+        for (let i = 0; i < 18; i++) stamps += "<span>INDISPONIBLE</span>";
+        mark.innerHTML = stamps;
+        document.body.appendChild(mark);
+      }
     }
     const withdrawBtn = document.getElementById("pi-withdraw-btn");
     const withdrawAmount = document.getElementById("pi-withdraw-amount");
@@ -3515,6 +3525,182 @@
     });
   }
 
+  let sellerReceiptFilter = "all";
+
+  function receiptIsOpen(row) {
+    return String((row && row.status) || "paid") !== "resolved";
+  }
+
+  function renderSellerReceipts() {
+    const body = document.getElementById("seller-receipts-body");
+    const status = document.getElementById("seller-receipts-status");
+    if (!body) return;
+    if (!(DCS.user && DCS.user.id)) {
+      body.innerHTML =
+        '<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:1.25rem">Connectez-vous avec Pi pour voir vos reçus.</td></tr>';
+      if (status) status.textContent = "";
+      return;
+    }
+    const queryEl = document.getElementById("seller-receipt-search");
+    const query = String((queryEl && queryEl.value) || "")
+      .trim()
+      .toLowerCase();
+    const list = (DCS.sellerReceipts || []).filter(function (row) {
+      if (sellerReceiptFilter === "open" && !receiptIsOpen(row)) return false;
+      if (sellerReceiptFilter === "resolved" && receiptIsOpen(row)) return false;
+      if (!query) return true;
+      const hay = [row.title, row.buyerName, row.pricePi, row.date, row.status, row.id]
+        .join(" ")
+        .toLowerCase();
+      return hay.indexOf(query) !== -1;
+    });
+    if (status && !status.dataset.lock) {
+      const openCount = (DCS.sellerReceipts || []).filter(receiptIsOpen).length;
+      status.textContent =
+        (DCS.sellerReceipts || []).length +
+        " reçu(s) · " +
+        openCount +
+        " commande(s) à traiter";
+    }
+    if (!list.length) {
+      body.innerHTML =
+        '<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:1.25rem">Aucun reçu pour cette recherche.</td></tr>';
+      return;
+    }
+    body.innerHTML = list
+      .map(function (row) {
+        const open = receiptIsOpen(row);
+        return (
+          "<tr>" +
+          "<td>" +
+          escapeHtml(row.date || "—") +
+          "</td>" +
+          "<td>" +
+          escapeHtml(row.title || "Article") +
+          "</td>" +
+          "<td>" +
+          escapeHtml(row.buyerName || "Acheteur") +
+          "</td>" +
+          "<td>" +
+          escapeHtml(String(row.pricePi || 0)) +
+          " π</td>" +
+          "<td>" +
+          (open ? "À traiter" : "Résolu") +
+          "</td>" +
+          "<td>" +
+          (open
+            ? '<button type="button" class="btn btn-gold" data-resolve-order="' +
+              escapeHtml(row.id) +
+              '" style="padding:0.35rem 0.65rem;font-size:0.75rem">Marquer résolu</button>'
+            : escapeHtml(row.resolvedDate || "Résolu")) +
+          (row.listingId
+            ? ' <button type="button" class="btn btn-outline" data-receipt-article="' +
+              escapeHtml(row.listingId) +
+              '" style="padding:0.35rem 0.65rem;font-size:0.75rem">Article</button>'
+            : "") +
+          "</td>" +
+          "</tr>"
+        );
+      })
+      .join("");
+    body.querySelectorAll("[data-resolve-order]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        resolveSellerReceipt(btn.getAttribute("data-resolve-order"));
+      });
+    });
+    body.querySelectorAll("[data-receipt-article]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        openArticle(btn.getAttribute("data-receipt-article"));
+      });
+    });
+  }
+
+  async function loadAndRenderSellerReceipts() {
+    const status = document.getElementById("seller-receipts-status");
+    if (!document.getElementById("seller-receipts-body")) return;
+    if (!(DCS.user && DCS.user.id)) {
+      DCS.sellerReceipts = [];
+      renderSellerReceipts();
+      return;
+    }
+    if (status) {
+      status.dataset.lock = "1";
+      status.textContent = "Chargement des reçus…";
+    }
+    let res = { ok: false, error: "Reçus indisponibles." };
+    try {
+      if (DCS.backend && typeof DCS.backend.loadSellerReceipts === "function") {
+        res = await DCS.backend.loadSellerReceipts();
+      }
+    } catch (eLoad) {
+      res = { ok: false, error: (eLoad && eLoad.message) || "Reçus indisponibles." };
+    }
+    if (status) delete status.dataset.lock;
+    if (!res || !res.ok) {
+      DCS.sellerReceipts = [];
+      if (status) {
+        status.textContent =
+          (res && res.error) ||
+          "Les reçus vendeur ne sont pas encore disponibles.";
+      }
+      renderSellerReceipts();
+      return;
+    }
+    renderSellerReceipts();
+  }
+
+  async function resolveSellerReceipt(purchaseId) {
+    if (!purchaseId) return;
+    const row = (DCS.sellerReceipts || []).find(function (item) {
+      return String(item.id) === String(purchaseId);
+    });
+    const note = prompt(
+      "Marquer cette commande comme résolue ?\n" +
+        ((row && row.title) || "Article") +
+        "\nNote (optionnelle) :",
+      (row && row.resolveNote) || ""
+    );
+    if (note == null) return;
+    const status = document.getElementById("seller-receipts-status");
+    if (status) {
+      status.dataset.lock = "1";
+      status.textContent = "Résolution en cours…";
+    }
+    let res = { ok: false, error: "Résolution impossible." };
+    try {
+      res = await DCS.backend.resolveSellerOrder(purchaseId, note);
+    } catch (eRes) {
+      res = { ok: false, error: (eRes && eRes.message) || "Résolution impossible." };
+    }
+    if (status) delete status.dataset.lock;
+    if (!res || !res.ok) {
+      if (status) status.textContent = (res && res.error) || "Résolution impossible.";
+      return;
+    }
+    await loadAndRenderSellerReceipts();
+  }
+
+  function setupSellerReceipts() {
+    const search = document.getElementById("seller-receipt-search");
+    if (search && search.dataset.bound !== "1") {
+      search.dataset.bound = "1";
+      search.addEventListener("input", function () {
+        renderSellerReceipts();
+      });
+    }
+    document.querySelectorAll("[data-receipt-filter]").forEach(function (btn) {
+      if (btn.dataset.bound === "1") return;
+      btn.dataset.bound = "1";
+      btn.addEventListener("click", function () {
+        sellerReceiptFilter = btn.getAttribute("data-receipt-filter") || "all";
+        document.querySelectorAll("[data-receipt-filter]").forEach(function (other) {
+          other.classList.toggle("active", other === btn);
+        });
+        renderSellerReceipts();
+      });
+    });
+  }
+
   function openArticle(id) {
     const article = findArticle(id);
     const modal = document.getElementById("article-modal");
@@ -3704,6 +3890,7 @@
     const ready = !forceEdit && isSellerOnboarded();
     onboard.hidden = !!ready;
     publish.hidden = !ready;
+    publish.style.display = ready ? "" : "none";
     fillSellerOnboardForm();
     if (ready) {
       const shopInput = document.getElementById("seller-name");
@@ -3995,6 +4182,8 @@
     if (target === "sell") {
       updateSellerSpaceUI(false);
       renderSellerDashboard();
+      setupSellerReceipts();
+      loadAndRenderSellerReceipts();
     }
     if (target === "messages") {
       /* Toujours la liste d’abord ; le chat s’ouvre seulement après clic (openMarketThread) */
@@ -7838,6 +8027,7 @@
       } catch (e) {}
       setupMarketplaceForm();
       setupMarketplaceViews();
+      setupSellerReceipts();
       setupSellerProfileModal();
       setCatalogMode(marketFilter.catalogMode || "merchants");
       renderSellers();
