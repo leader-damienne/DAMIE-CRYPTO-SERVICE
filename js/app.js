@@ -98,6 +98,16 @@
     }
   }
 
+  function lockUnavailableForm(host) {
+    if (!host) return;
+    host.setAttribute("aria-disabled", "true");
+    host.querySelectorAll("input, select, textarea, button").forEach(function (el) {
+      el.disabled = true;
+      if (el.tagName === "INPUT" || el.tagName === "TEXTAREA") el.readOnly = true;
+      el.setAttribute("tabindex", "-1");
+    });
+  }
+
   /** Version inscription : Swap et Transfer restent visibles, marqués indisponibles. */
   function applyPiListingMode() {
     if (!isEcosystemMode()) return;
@@ -129,14 +139,17 @@
       }
       const hostBtn = swapBtn || transferBtn;
       const host = hostBtn && hostBtn.closest(".panel");
-      if (host && !document.getElementById("pi-unavailable-watermark")) {
+      if (host) {
         host.classList.add("pi-unavailable-host");
-        const mark = document.createElement("div");
-        mark.id = "pi-unavailable-watermark";
-        mark.className = "pi-unavailable-watermark";
-        mark.setAttribute("aria-hidden", "true");
-        mark.innerHTML = "<span>INDISPONIBLE</span>";
-        host.appendChild(mark);
+        lockUnavailableForm(host);
+        if (!document.getElementById("pi-unavailable-watermark")) {
+          const mark = document.createElement("div");
+          mark.id = "pi-unavailable-watermark";
+          mark.className = "pi-unavailable-watermark";
+          mark.setAttribute("aria-hidden", "true");
+          mark.innerHTML = "<span>INDISPONIBLE</span>";
+          host.appendChild(mark);
+        }
       }
     }
     const withdrawBtn = document.getElementById("pi-withdraw-btn");
@@ -8007,6 +8020,9 @@
       } catch (e) {}
       renderPiSpotlight();
       setupSwap();
+      try {
+        applyPiListingMode();
+      } catch (eListingSwap) {}
     }
     if (isTransfer) {
       try {
@@ -8017,6 +8033,9 @@
       setupTransfer();
       renderHistory();
       renderNotifications();
+      try {
+        applyPiListingMode();
+      } catch (eListingTransfer) {}
     }
     if (isMarket) {
       await DCS.backend.loadListings();

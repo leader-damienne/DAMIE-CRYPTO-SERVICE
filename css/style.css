@@ -555,6 +555,22 @@ ul {
   overflow: hidden;
 }
 
+.pi-unavailable-host input,
+.pi-unavailable-host select,
+.pi-unavailable-host textarea,
+.pi-unavailable-host button {
+  pointer-events: none;
+  cursor: default;
+}
+
+.pi-unavailable-host input:disabled,
+.pi-unavailable-host select:disabled,
+.pi-unavailable-host textarea:disabled,
+.pi-unavailable-host button:disabled {
+  opacity: 1;
+  color: inherit;
+}
+
 .pi-unavailable-watermark {
   position: absolute;
   inset: 0;
