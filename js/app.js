@@ -4998,10 +4998,7 @@
     if (!el || !fee) return;
     el.innerHTML = `
       <div class="fee-row"><span>Frais ${kindLabel} (${fee.percent.toLocaleString("fr-FR")} %)</span><strong>${formatPiFee(fee.feePi)}</strong></div>
-      <div class="fee-row muted"><span>Dont commission N1 (5 %)</span><span>${formatPiFee(fee.referral.n1)}</span></div>
-      <div class="fee-row muted"><span>Dont commission N2 (3 %)</span><span>${formatPiFee(fee.referral.n2)}</span></div>
-      <div class="fee-row muted"><span>Dont commission N3 (1 %)</span><span>${formatPiFee(fee.referral.n3)}</span></div>
-      <p class="fee-note">Frais payés en PI COIN uniquement. Les commissions de parrainage sont prélevées sur ces frais.</p>`;
+      <p class="fee-note">Frais payés en PI COIN uniquement.</p>`;
   }
 
   function setupSwap() {
@@ -5570,11 +5567,6 @@
                 meta.join(" · ") +
                 "</div>"
               : "") +
-            "</div>" +
-            '<div style="text-align:right">' +
-            '<span class="ref-badge">+' +
-            (m.earned || "—") +
-            "</span>" +
             "</div>" +
             "</div>"
           );
