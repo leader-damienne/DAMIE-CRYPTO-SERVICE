@@ -520,7 +520,7 @@
               <polyline fill="none" stroke="${stroke}" stroke-width="1.8" points="${sparkPath(m.symbol.charCodeAt(0), up, !!m.stable)}" />
             </svg>
           </td>
-          <td><button class="trade-btn" type="button" data-swap="${m.symbol}"${isEcosystemMode() ? " disabled" : ""}>${isEcosystemMode() ? "Indisponible" : "Swap"}</button></td>
+          <td>${isEcosystemMode() && m.symbol === "PI" ? "" : `<button class="trade-btn" type="button" data-swap="${m.symbol}"${isEcosystemMode() ? " disabled" : ""}>${isEcosystemMode() ? "Indisponible" : "Swap"}</button>`}</td>
         </tr>`;
       })
       .join("");
