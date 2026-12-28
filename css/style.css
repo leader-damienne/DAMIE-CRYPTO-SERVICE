@@ -4673,6 +4673,17 @@ body.is-pi-browser .header-actions .btn-outline {
   max-width: min(14rem, calc(100vw - 225px)) !important;
 }
 
+a.is-unavailable-link,
+a.is-unavailable-link:hover,
+a.is-unavailable-link.active {
+  filter: grayscale(1);
+  opacity: 0.45 !important;
+  pointer-events: none !important;
+  cursor: not-allowed !important;
+  transform: none !important;
+  box-shadow: none !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

@@ -193,11 +193,31 @@
     return "";
   }
 
+  function blockUnavailableLink(e) {
+    const a = e.target && e.target.closest ? e.target.closest("a.is-unavailable-link") : null;
+    if (!a) return;
+    if (e.type === "keydown" && e.key !== "Enter" && e.key !== " ") return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }
+
   function markSwapTransferUnavailable() {
     if (!isEcosystemMode()) return;
+    if (!window.__dcsUnavailableLinksBound) {
+      window.__dcsUnavailableLinksBound = true;
+      ["click", "auxclick", "keydown", "contextmenu"].forEach(function (type) {
+        document.addEventListener(type, blockUnavailableLink, true);
+      });
+    }
     document.querySelectorAll("a[href]").forEach(function (a) {
-      const file = unavailableServiceFromHref(a.getAttribute("href"));
+      const file = a.dataset.unavailableService || unavailableServiceFromHref(a.getAttribute("href"));
       if (!file) return;
+      a.dataset.unavailableService = file;
+      a.classList.add("is-unavailable-link");
+      a.classList.remove("active");
+      a.setAttribute("aria-disabled", "true");
+      a.setAttribute("tabindex", "-1");
+      a.setAttribute("draggable", "false");
       const h3 = a.querySelector("h3");
       if (h3) {
         const next = unavailableServiceLabel(file, h3.textContent);
@@ -395,14 +415,12 @@
   function renderTicker() {
     const el = document.getElementById("ticker-track");
     if (!el || !window.DCS) return;
-    const piOnly = isEcosystemMode();
     const items = DCS.markets
-      .filter((m) => !piOnly || m.symbol === "PI")
       .map((m) => {
         if (m.symbol === "PI") {
           const cls = m.change24h >= 0 ? "up" : "down";
           const label = Number(m.price) > 0 ? fmt.piUsd(m.price) : "…";
-          return `<span class="ticker-item"><strong>${piOnly ? "PI COIN" : m.pair}</strong> ${label} <span class="${cls}">${fmt.change(m.change24h)}</span></span>`;
+          return `<span class="ticker-item"><strong>${m.pair}</strong> ${label} <span class="${cls}">${fmt.change(m.change24h)}</span></span>`;
         }
         if (m.stable) {
           const label =
@@ -416,8 +434,7 @@
       })
       .join("");
     /* Double le contenu pour un défilement infini fluide */
-    const run = piOnly ? items.repeat(12) : items;
-    el.innerHTML = run + run;
+    el.innerHTML = items + items;
   }
 
   function renderPiSpotlight() {
@@ -4902,17 +4919,15 @@
     lockCfaParity();
     refreshPiCex();
     connectPiCexSocket();
-    if (!isEcosystemMode()) {
-      refreshLiveMarketsRest();
-      connectMarketsWebSocket();
-    }
+    refreshLiveMarketsRest();
+    connectMarketsWebSocket();
     /* Le flux Gate pousse chaque changement. L'affichage suit à la seconde. */
     if (window.__dcsMarketsTimer) clearInterval(window.__dcsMarketsTimer);
     window.__dcsMarketsTimer = setInterval(paintLiveMarkets, 1000);
     if (window.__dcsMarketsRestTimer) clearInterval(window.__dcsMarketsRestTimer);
     window.__dcsMarketsRestTimer = setInterval(() => {
       refreshPiCex();
-      if (!isEcosystemMode() && (!marketsWs || marketsWs.readyState !== 1)) refreshLiveMarketsRest();
+      if (!marketsWs || marketsWs.readyState !== 1) refreshLiveMarketsRest();
     }, 1000);
   }
 
