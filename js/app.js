@@ -415,12 +415,14 @@
   function renderTicker() {
     const el = document.getElementById("ticker-track");
     if (!el || !window.DCS) return;
+    const piOnly = isEcosystemMode();
     const items = DCS.markets
+      .filter((m) => !piOnly || m.symbol === "PI")
       .map((m) => {
         if (m.symbol === "PI") {
           const cls = m.change24h >= 0 ? "up" : "down";
           const label = Number(m.price) > 0 ? fmt.piUsd(m.price) : "…";
-          return `<span class="ticker-item"><strong>${m.pair}</strong> ${label} <span class="${cls}">${fmt.change(m.change24h)}</span></span>`;
+          return `<span class="ticker-item"><strong>${piOnly ? "PI COIN" : m.pair}</strong> ${label} <span class="${cls}">${fmt.change(m.change24h)}</span></span>`;
         }
         if (m.stable) {
           const label =
@@ -434,7 +436,8 @@
       })
       .join("");
     /* Double le contenu pour un défilement infini fluide */
-    el.innerHTML = items + items;
+    const run = piOnly ? items.repeat(12) : items;
+    el.innerHTML = run + run;
   }
 
   function renderPiSpotlight() {
@@ -4919,15 +4922,17 @@
     lockCfaParity();
     refreshPiCex();
     connectPiCexSocket();
-    refreshLiveMarketsRest();
-    connectMarketsWebSocket();
+    if (!isEcosystemMode()) {
+      refreshLiveMarketsRest();
+      connectMarketsWebSocket();
+    }
     /* Le flux Gate pousse chaque changement. L'affichage suit à la seconde. */
     if (window.__dcsMarketsTimer) clearInterval(window.__dcsMarketsTimer);
     window.__dcsMarketsTimer = setInterval(paintLiveMarkets, 1000);
     if (window.__dcsMarketsRestTimer) clearInterval(window.__dcsMarketsRestTimer);
     window.__dcsMarketsRestTimer = setInterval(() => {
       refreshPiCex();
-      if (!marketsWs || marketsWs.readyState !== 1) refreshLiveMarketsRest();
+      if (!isEcosystemMode() && (!marketsWs || marketsWs.readyState !== 1)) refreshLiveMarketsRest();
     }, 1000);
   }
 
