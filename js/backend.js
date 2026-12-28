@@ -981,13 +981,9 @@
         display_name: u.displayName || "",
         first_name: u.firstName || "",
         last_name: u.lastName || "",
-        birth_date: normalizeBirthDate(u.birthDate),
-        gender: u.gender || "",
         country: u.country || "",
         city: u.city || "",
-        address: u.address || "",
         bio: u.bio || "",
-        phone: u.phone || "",
         language: u.language || "fr"
       };
       /* Ne jamais écraser une photo existante avec une chaîne vide */

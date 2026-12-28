@@ -38,6 +38,8 @@
       "footer.mission": "Mission & Vision",
       "footer.founder": "Fondatrice",
       "footer.copy": "© 2026 Damie Crypto Service (DCS)",
+      "footer.terms": "Conditions",
+      "footer.privacy": "Confidentialité",
       "footer.founderLine": "Fondatrice :",
       "index.hero.tagline":
         "La plateforme qui simplifie les transactions en Pi, l'apprentissage de la crypto et les services numériques en Afrique.",
@@ -146,6 +148,8 @@
       "footer.mission": "Mission & Vision",
       "footer.founder": "Founder",
       "footer.copy": "© 2026 Damie Crypto Service (DCS)",
+      "footer.terms": "Terms",
+      "footer.privacy": "Privacy",
       "footer.founderLine": "Founder:",
       "index.hero.tagline":
         "The platform that simplifies Pi transactions, crypto learning and digital services in Africa.",
@@ -254,6 +258,8 @@
       "footer.mission": "Missão & Visão",
       "footer.founder": "Fundadora",
       "footer.copy": "© 2026 Damie Crypto Service (DCS)",
+      "footer.terms": "Termos",
+      "footer.privacy": "Privacidade",
       "footer.founderLine": "Fundadora:",
       "index.hero.tagline":
         "A plataforma que simplifica as transações em Pi, a aprendizagem de cripto e os serviços digitais em África.",
@@ -362,6 +368,8 @@
       "footer.mission": "المهمة والرؤية",
       "footer.founder": "المؤسسة",
       "footer.copy": "© 2026 Damie Crypto Service (DCS)",
+      "footer.terms": "الشروط",
+      "footer.privacy": "الخصوصية",
       "footer.founderLine": "المؤسسة:",
       "index.hero.tagline":
         "المنصة التي تبسّط معاملات Pi وتعلّم العملات الرقمية والخدمات الرقمية في أفريقيا.",
@@ -571,7 +579,16 @@
       if (keys[idx]) el.textContent = t(keys[idx], lang);
     });
     document.querySelectorAll(".footer-bottom span").forEach(function (el, idx) {
-      if (idx === 0) el.textContent = t("footer.copy", lang);
+      if (idx === 0) {
+        el.textContent = t("footer.copy", lang) + " · ";
+        [["terms.html", "footer.terms"], ["privacy.html", "footer.privacy"]].forEach(function (pair, i) {
+          if (i) el.appendChild(document.createTextNode(" · "));
+          var a = document.createElement("a");
+          a.href = pair[0];
+          a.textContent = t(pair[1], lang);
+          el.appendChild(a);
+        });
+      }
     });
     document.querySelectorAll(".menu-toggle").forEach(function (el) {
       el.setAttribute("aria-label", t("nav.menu", lang));
