@@ -1,139 +1,14 @@
 <!DOCTYPE html>
 <html lang="fr">
 <head>
-  <script src="js/gate.js"></script>
-
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-  <title>DCS Swap | Damie Crypto Service</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta http-equiv="refresh" content="0; url=index.html" />
+  <title>DCS</title>
   <link rel="icon" href="assets/logo.png?v=icon5" type="image/png" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'" /><noscript><link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" /></noscript>
-  <link rel="stylesheet" href="css/style.css?v=tick2" />
+  <script>location.replace("index.html" + location.search);</script>
 </head>
 <body>
-  <div class="ticker"><div class="ticker-track" id="ticker-track"></div></div>
-  <header class="site-header">
-    <div class="header-inner">
-      <a class="brand" href="index.html">
-        <img src="assets/logo.png?v=icon5" alt="Logo DCS" />
-        <div class="brand-text">
-          <span class="brand-name" data-brand-name translate="no" lang="en"><span class="brand-letter" style="--i:0">D</span><span class="brand-letter" style="--i:1">A</span><span class="brand-letter" style="--i:2">M</span><span class="brand-letter" style="--i:3">I</span><span class="brand-letter" style="--i:4">E</span> <span class="brand-letter" style="--i:5">C</span><span class="brand-letter" style="--i:6">R</span><span class="brand-letter" style="--i:7">Y</span><span class="brand-letter" style="--i:8">P</span><span class="brand-letter" style="--i:9">T</span><span class="brand-letter" style="--i:10">O</span> <span class="brand-letter" style="--i:11">S</span><span class="brand-letter" style="--i:12">E</span><span class="brand-letter" style="--i:13">R</span><span class="brand-letter" style="--i:14">V</span><span class="brand-letter" style="--i:15">I</span><span class="brand-letter" style="--i:16">C</span><span class="brand-letter" style="--i:17">E</span></span>
-          <span class="brand-sub">Sécuriser · Échanger · Apprendre · Prospérer</span>
-        </div>
-      </a>
-      <nav class="nav" id="main-nav">
-        <a href="index.html">Accueil</a>
-        <a href="index.html#markets">Cours PI</a>
-        <a href="wallet.html">Wallet</a>
-        <a href="swap.html">Swap</a>
-        <a href="transfer.html">Transfer</a>
-        <a href="marketplace.html">Marketplace</a>
-        <a href="parrainage.html">Parrainage</a>
-        <a href="profil.html">Profil</a>
-        <a href="academy.html">Academy</a>
-        <a href="learning.html">Learning</a>
-        <a href="community.html">Community</a>
-        <a href="contact.html">Contact</a>
-      </nav>
-      <div class="header-actions">
-        <a class="btn btn-gold" href="swap.html">Swap PI COIN</a>
-        <button class="menu-toggle" id="menu-toggle" type="button" aria-label="Menu"><span></span><span></span><span></span></button>
-      </div>
-    </div>
-  </header>
-
-  <main class="container">
-    <div class="page-hero">
-      <h1>DCS <span>Swap</span></h1>
-      <p>Service actuellement indisponible.</p>
-    </div>
-
-    <div class="grid-2" style="padding-bottom:3rem;max-width:920px;margin-inline:auto">
-      <div class="panel">
-        <h3>Échanger</h3>
-        <div class="form-group">
-          <label for="swap-from">Vous payez</label>
-          <select id="swap-from" class="form-control">
-            <option value="PI" selected>PI — PI COIN</option>
-          </select>
-          <p id="swap-from-balance" class="tr-balance" aria-live="polite">Solde disponible : —</p>
-        </div>
-        <div class="form-group">
-          <label for="swap-amount">Montant</label>
-          <input id="swap-amount" class="form-control" type="number" min="0" step="any" value="1" placeholder="0.00" />
-          <p id="swap-amount-usd" class="tr-balance" aria-live="polite"></p>
-        </div>
-        <button type="button" class="swap-arrow" id="swap-flip" aria-label="Inverser">⇅</button>
-        <div class="form-group">
-          <label for="swap-to">Vous recevez</label>
-          <select id="swap-to" class="form-control">
-            <option value="PI" selected>PI — PI COIN</option>
-          </select>
-        </div>
-        <div class="form-group">
-          <label for="swap-result">Estimation</label>
-          <input id="swap-result" class="form-control" type="text" readonly />
-        </div>
-        <div class="form-group">
-          <label for="swap-slippage">Slippage max.</label>
-          <div class="slippage-row">
-            <div class="slippage-presets" id="slippage-presets">
-              <button type="button" class="slip-btn" data-slip="0.1">0,1 %</button>
-              <button type="button" class="slip-btn active" data-slip="0.5">0,5 %</button>
-              <button type="button" class="slip-btn" data-slip="1">1 %</button>
-              <button type="button" class="slip-btn" data-slip="2">2 %</button>
-            </div>
-            <input id="swap-slippage" class="form-control slippage-input" type="number" min="0" max="50" step="0.1" value="0.5" title="Slippage personnalisé %" />
-            <span class="slippage-unit">%</span>
-          </div>
-          <p id="swap-min-out" style="font-size:0.78rem;color:var(--gold-muted);margin-top:0.5rem"></p>
-        </div>
-        <p id="swap-rate" style="font-size:0.8rem;color:var(--muted);margin-bottom:0.75rem"></p>
-        <div class="fee-box" id="swap-fee"></div>
-        <button class="btn btn-gold" type="button" id="swap-confirm" style="width:100%;margin-top:1rem">Confirmer le swap</button>
-      </div>
-      <div>
-        <div class="panel">
-          <h3>PI COIN</h3>
-          <div class="pi-badge" style="margin-bottom:1rem">
-            <div class="pi-icon"><img src="assets/coins/pi.png" alt="PI COIN" /></div>
-            <div class="pi-pair">Prix indicatif<small>Mis à jour en direct</small></div>
-          </div>
-          <div class="pi-price" id="pi-price" style="font-size:2rem">…</div>
-          <div class="pi-change" id="pi-change" style="margin-bottom:0"></div>
-          <div class="pi-meta" style="margin-top:1rem">
-            <div><span>Plus haut 24h</span><strong id="pi-high">…</strong></div>
-            <div><span>Plus bas 24h</span><strong id="pi-low">…</strong></div>
-            <div><span>1 PI en USD</span><strong id="pi-usd-peg">…</strong></div>
-          </div>
-        </div>
-        <div class="panel">
-          <h3>Frais de transaction</h3>
-          <div class="asset-row"><span>Swap — tous montants</span><strong>1 %</strong></div>
-          <p style="font-size:0.78rem;color:var(--muted);margin-top:0.75rem">Frais payés en PI COIN.</p>
-        </div>
-        <div class="panel">
-          <h3>Actif</h3>
-          <div class="asset-row"><span class="coin-cell"><span class="coin-icon pi"><img src="assets/coins/pi.png" alt="PI" /></span> PI COIN</span><strong id="pi-footer-price">PI</strong></div>
-        </div>
-      </div>
-    </div>
-  </main>
-
-  <footer class="site-footer">
-    <div class="container footer-bottom" style="border:none;padding-top:0">
-      <span>© 2026 Damie Crypto Service (DCS) · <a href="terms.html">Conditions</a> · <a href="privacy.html">Confidentialité</a></span>
-      <span><a href="wallet.html">Wallet PI COIN →</a></span>
-    </div>
-    <p class="container pi-trademark" lang="en" style="margin:0.6rem auto 0;text-align:center;font-size:0.72rem;color:var(--muted)">PI™ is a trademark of PI Community Company.</p>
-  </footer>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="js/config.js"></script>
-  <script src="js/data.js?v=cex4"></script>
-  <script src="js/backend.js?v=priv1"></script>
-  <script src="js/i18n.js?v=priv1"></script>
-  <script src="js/app.js?v=data1"></script>
+  <p style="font-family:sans-serif;padding:2rem"><a href="index.html">Retour à DCS</a></p>
 </body>
 </html>
