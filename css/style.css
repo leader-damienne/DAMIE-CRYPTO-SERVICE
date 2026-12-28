@@ -176,42 +176,31 @@ ul {
   align-items: center;
   gap: 0.75rem;
   flex: 1 1 auto;
-  min-width: 0;
+  min-width: 56px;
   max-width: 100%;
   overflow: hidden;
 }
 
-/* Logo pro : cadre blanc, dessin agrandi et recentré horizontalement */
+/* Logo pro : cadre blanc, image déjà recadrée pour tous les navigateurs */
 .brand img,
 .hero-brand-line img,
 .footer-brand img,
 .contact-placeholder .logo-mark {
   display: block;
   object-fit: cover;
-  object-position: center 46%;
+  object-position: center center;
   border: 1.5px solid #ffffff;
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.4);
   background: #141414;
   padding: 0;
-  /* Fallback zoom (navigateurs sans object-view-box) */
-  transform: scale(1.48);
-  transform-origin: center 46%;
-}
-
-@supports (object-view-box: inset(16%)) {
-  .brand img,
-  .hero-brand-line img,
-  .footer-brand img,
-  .contact-placeholder .logo-mark {
-    transform: none;
-    /* Cadre inchangé ; DCS agrandi à l’intérieur pour rester lisible */
-    object-view-box: inset(14% 18% 16% 16%);
-    object-position: center center;
-  }
+  max-width: none;
+  flex-shrink: 0;
+  transform: none;
 }
 
 .brand img {
   width: 56px;
+  min-width: 56px;
   height: 56px;
   border-radius: 9px;
   clip-path: inset(0 round 9px);
@@ -4652,6 +4641,36 @@ html.is-navigating body {
     background-image: none;
     background-color: #1a1a1a;
   }
+}
+
+/* Un nom d’utilisateur long ne doit pas écraser le logo */
+.header-actions .menu-toggle {
+  flex-shrink: 0;
+}
+
+.header-actions .btn-outline {
+  display: block !important;
+  min-width: 0;
+  max-width: 14rem !important;
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap !important;
+  overflow-wrap: normal;
+  word-break: normal;
+  line-height: 1.6;
+  align-self: center;
+}
+
+@media (max-width: 560px) {
+  .header-actions .btn-outline {
+    max-width: calc(100vw - 225px) !important;
+  }
+}
+
+html.pi-webview .header-actions .btn-outline,
+body.is-pi-browser .header-actions .btn-outline {
+  max-width: min(14rem, calc(100vw - 225px)) !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
