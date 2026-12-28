@@ -2753,12 +2753,7 @@
       }) || merchant;
     const profile =
       (merchant.sellerId && DCS.sellerProfiles && DCS.sellerProfiles[merchant.sellerId]) || null;
-    const fullName = [profile && profile.firstName, profile && profile.lastName]
-      .filter(Boolean)
-      .join(" ")
-      .trim();
     const display =
-      fullName ||
       (profile && (profile.displayName || profile.piUsername || profile.username)) ||
       merchant.shopName;
     const avatarEl = document.getElementById("sp-avatar");
@@ -2774,9 +2769,6 @@
       badges.innerHTML =
         '<span class="p2p-badge">Vendeur DCS</span>' +
         (verified ? '<span class="p2p-badge verified">' + escapeHtml(verified) + "</span>" : "") +
-        (profile && profile.phone
-          ? '<span class="p2p-badge">Tél. renseigné</span>'
-          : "") +
         (profile && profile.city
           ? '<span class="p2p-badge">Lieu OK</span>'
           : "");
@@ -2827,15 +2819,10 @@
     if (info) {
       const rows = [
         ["Boutique", merchant.shopName],
-        ["Nom complet", fullName || "—"],
-        ["Prénom", (profile && profile.firstName) || "—"],
-        ["Nom", (profile && profile.lastName) || "—"],
         ["Identifiant Pi", (profile && (profile.piUsername || profile.username)) || "—"],
         ["Membre depuis", (profile && profile.joined) || "—"],
         ["Pays", country || "—", "country"],
         ["Ville / lieu", city || "—"],
-        ["Adresse / remise", (profile && profile.address) || "—"],
-        ["Téléphone", (profile && profile.phone) || "—"],
         ["Catégories", (merchant.categoryList || []).join(", ") || "—"],
         [
           "Fourchette de prix",
@@ -3887,21 +3874,10 @@
   function isSellerOnboarded() {
     const u = DCS.user || {};
     if (!(u.id && u.loggedIn)) return false;
-    const first = String(u.firstName || "").trim();
-    const last = String(u.lastName || "").trim();
     const country = String(u.country || "").trim();
     const city = String(u.city || "").trim();
-    const phone = String(u.phone || "").replace(/\s+/g, "");
-    const address = String(u.address || "").trim();
     const shop = getSellerShopName().trim();
-    if (!first || !last || !country || !city || !address || !shop) return false;
-    if (phone.length < 8) return false;
-    try {
-      const key = sellerOnboardKey();
-      if (key && localStorage.getItem(key)) return true;
-    } catch (e) {}
-    /* Profil déjà complet (ex. rempli ailleurs) → considérer inscrit */
-    return !!(first && last && country && city && phone.length >= 8 && address);
+    return !!(country && city && shop);
   }
 
   function fillSellerOnboardForm() {
@@ -3910,12 +3886,8 @@
       const el = document.getElementById(id);
       if (el) el.value = val || "";
     };
-    set("sv-firstname", u.firstName);
-    set("sv-lastname", u.lastName);
     set("sv-country", u.country);
     set("sv-city", u.city);
-    set("sv-phone", u.phone);
-    set("sv-address", u.address);
     set("sv-bio", u.bio);
     set("sv-shop", getSellerShopName());
     const status = document.getElementById("seller-onboard-status");
@@ -3952,20 +3924,12 @@
         alert("Connectez-vous avec Pi pour vous inscrire comme vendeur.");
         return;
       }
-      const firstName = (document.getElementById("sv-firstname") || {}).value.trim();
-      const lastName = (document.getElementById("sv-lastname") || {}).value.trim();
       const shop = (document.getElementById("sv-shop") || {}).value.trim();
       const country = (document.getElementById("sv-country") || {}).value.trim();
       const city = (document.getElementById("sv-city") || {}).value.trim();
-      const phone = (document.getElementById("sv-phone") || {}).value.trim();
-      const address = (document.getElementById("sv-address") || {}).value.trim();
       const bio = ((document.getElementById("sv-bio") || {}).value || "").trim();
-      if (!firstName || !lastName || !shop || !country || !city || !phone || !address) {
+      if (!shop || !country || !city) {
         alert("Remplissez tous les champs obligatoires de l’inscription vendeur.");
-        return;
-      }
-      if (phone.replace(/\s+/g, "").length < 8) {
-        alert("Indiquez un numéro de téléphone valide (indicatif inclus).");
         return;
       }
       const btn = form.querySelector('button[type="submit"]');
@@ -3976,13 +3940,9 @@
       const status = document.getElementById("seller-onboard-status");
       if (status) status.textContent = "Enregistrement en cours…";
 
-      DCS.user.firstName = firstName;
-      DCS.user.lastName = lastName;
       DCS.user.displayName = shop;
       DCS.user.country = country;
       DCS.user.city = city;
-      DCS.user.phone = phone;
-      DCS.user.address = address;
       if (bio) DCS.user.bio = bio;
       if (typeof DCS.buildShareLinks === "function") DCS.buildShareLinks();
 
@@ -3993,8 +3953,6 @@
           JSON.stringify({
             shop: shop,
             at: Date.now(),
-            firstName: firstName,
-            lastName: lastName,
             country: country,
             city: city
           })
@@ -6491,11 +6449,8 @@
         const name = document.getElementById("edit-displayname").value.trim();
         DCS.user.firstName = firstName;
         DCS.user.lastName = lastName;
-        DCS.user.birthDate = readBirthdateFromSelects();
-        DCS.user.gender = document.getElementById("edit-gender").value;
         DCS.user.country = document.getElementById("edit-country").value;
         DCS.user.city = document.getElementById("edit-city").value.trim();
-        DCS.user.address = document.getElementById("edit-address").value.trim();
         DCS.user.bio = document.getElementById("edit-bio").value.trim();
         if (name) DCS.user.displayName = name;
         else if (firstName || lastName) DCS.user.displayName = [firstName, lastName].filter(Boolean).join(" ");

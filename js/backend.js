@@ -1469,18 +1469,12 @@
             id: row.id,
             username: row.username || "",
             displayName: row.display_name || row.pi_username || row.username || "",
-            firstName: row.first_name || "",
-            lastName: row.last_name || "",
             piUsername: row.pi_username || "",
             bio: row.bio || "",
             city: row.city || "",
             country: row.country || "",
-            address: row.address || "",
-            phone: row.phone || "",
             avatar: row.avatar || "",
             kyc: row.kyc || "none",
-            phoneLinked: !!row.phone_linked,
-            gmailLinked: !!row.gmail_linked,
             joined: row.created_at
               ? new Date(row.created_at).toLocaleDateString("fr-FR")
               : "",
@@ -1499,7 +1493,7 @@
         return gate.client
           .from("profiles")
           .select(
-            "id, username, display_name, first_name, last_name, pi_username, bio, city, country, address, phone, avatar, kyc, created_at, phone_linked, gmail_linked"
+            "id, username, display_name, pi_username, bio, city, country, avatar, kyc, created_at"
           )
           .in("id", unique)
           .then(function (fallback) {

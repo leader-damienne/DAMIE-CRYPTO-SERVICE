@@ -35,21 +35,24 @@ begin
       p.id,
       p.username,
       p.display_name,
-      p.first_name,
-      p.last_name,
+      null::text,
+      null::text,
       p.pi_username,
       p.bio,
       p.city,
       p.country,
-      case when auth.uid() is null then null::text else p.address end,
-      case when auth.uid() is null then null::text else p.phone end,
+      null::text,
+      null::text,
       p.avatar,
       p.kyc,
       p.created_at,
-      coalesce(p.phone_linked, false),
-      coalesce(p.gmail_linked, false)
+      false,
+      false
     from public.profiles p
-    where p.id = any (p_ids);
+    where p.id = any (p_ids)
+      and exists (
+        select 1 from public.marketplace_listings l where l.seller_id = p.id
+      );
 end;
 $$;
 
