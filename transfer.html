@@ -5,7 +5,7 @@
 
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-  <title>DCS Transfer — XOF · XAF | Damie Crypto Service</title>
+  <title>DCS Transfer | Damie Crypto Service</title>
   <link rel="icon" href="assets/logo.png?v=icon5" type="image/png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -25,7 +25,7 @@
       </a>
       <nav class="nav" id="main-nav">
         <a href="index.html">Accueil</a>
-        <a href="index.html#markets">Marchés</a>
+        <a href="index.html#markets">Cours PI</a>
         <a href="wallet.html">Wallet</a>
         <a href="swap.html">Swap</a>
         <a href="transfer.html">Transfer</a>
@@ -47,7 +47,7 @@
   <main class="container">
     <div class="page-hero">
       <h1>DCS <span>Transfer</span></h1>
-      <p>Transferts vers l'Afrique via Mobile Money (MTN MoMo, Orange Money, Wave, M-Pesa…). Frais : 1 % en PI COIN.</p>
+      <p>Service actuellement indisponible.</p>
     </div>
 
     <div class="grid-2" style="padding-bottom:3rem;max-width:960px;margin-inline:auto">
@@ -56,10 +56,7 @@
         <div class="form-group">
           <label for="tr-asset">Actif envoyé</label>
           <select id="tr-asset" class="form-control">
-            <option value="XOF">XOF — Franc CFA Ouest (UEMOA)</option>
-            <option value="XAF">XAF — Franc CFA Centre (CEMAC)</option>
             <option value="PI" selected>PI — PI COIN</option>
-            <option value="USDT">USDT — Tether</option>
           </select>
           <p id="tr-balance" class="tr-balance" aria-live="polite">Solde disponible : —</p>
         </div>
@@ -75,7 +72,7 @@
         <p id="tr-method-hint" style="font-size:0.78rem;color:var(--muted);margin:-0.35rem 0 1rem"></p>
         <div class="form-group">
           <label for="tr-dest">Identifiant destinataire</label>
-          <input id="tr-dest" class="form-control" type="text" placeholder="Numéro Mobile Money, pseudo DCS…" />
+          <input id="tr-dest" class="form-control" type="text" placeholder="Pseudo DCS…" />
         </div>
         <div class="form-group">
           <label for="tr-amount">Montant</label>
@@ -90,18 +87,10 @@
       </div>
       <div>
         <div class="panel">
-          <h3>Zones & Mobile Money</h3>
+          <h3>Actif</h3>
           <div class="asset-row">
-            <div><strong>XOF · UEMOA</strong><div style="font-size:0.78rem;color:var(--muted)">Wave, Orange Money, MTN MoMo, Moov…</div></div>
-            <span class="stable-pill">Ouest</span>
-          </div>
-          <div class="asset-row">
-            <div><strong>XAF · CEMAC</strong><div style="font-size:0.78rem;color:var(--muted)">MTN MoMo, Orange Money, Airtel Money…</div></div>
-            <span class="stable-pill">Centre</span>
-          </div>
-          <div class="asset-row">
-            <div><strong>Afrique élargie</strong><div style="font-size:0.78rem;color:var(--muted)">M-Pesa, Telebirr, EcoCash, OPay… selon le pays</div></div>
-            <span class="stable-pill">54 pays</span>
+            <div><strong>PI COIN</strong><div style="font-size:0.78rem;color:var(--muted)">Seul actif pris en charge.</div></div>
+            <span class="stable-pill">PI</span>
           </div>
         </div>
         <div class="panel">
@@ -155,7 +144,7 @@
   <script src="js/config.js"></script>
   <script src="js/data.js?v=cex4"></script>
   <script src="js/backend.js"></script>
-  <script src="js/i18n.js?v=cex4"></script>
-  <script src="js/app.js?v=hack8"></script>
+  <script src="js/i18n.js?v=pionly1"></script>
+  <script src="js/app.js?v=pionly1"></script>
 </body>
 </html>

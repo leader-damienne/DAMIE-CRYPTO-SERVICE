@@ -5,7 +5,7 @@
 
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-  <title>Damie Crypto Service — Wallet Pi, Trading & Formation | DCS</title>
+  <title>Damie Crypto Service — Wallet Pi, Marketplace & Formation | DCS</title>
   <meta name="description" content="DCS — Mission : rendre Pi et les actifs numériques accessibles, simples et sécurisés en Afrique. Transactions, paiements et éducation blockchain." />
   <link rel="canonical" href="https://appdcs.com/" />
   <link rel="icon" href="assets/logo.png?v=icon5" type="image/png" />
@@ -30,7 +30,7 @@
       </a>
       <nav class="nav" id="main-nav">
         <a href="index.html">Accueil</a>
-        <a href="index.html#markets">Marchés</a>
+        <a href="index.html#markets">Cours PI</a>
         <a href="wallet.html">Wallet</a>
         <a href="swap.html">Swap</a>
         <a href="transfer.html">Transfer</a>
@@ -71,7 +71,7 @@
         <div class="pi-spotlight-head">
           <div class="pi-badge">
             <div class="pi-icon"><img src="assets/coins/pi.png" alt="PI COIN" /></div>
-            <div class="pi-pair">PI COIN<small>PI/USDT</small></div>
+            <div class="pi-pair">PI COIN<small>Prix indicatif</small></div>
           </div>
           <div class="pi-live"></div>
         </div>
@@ -79,9 +79,9 @@
         <div class="pi-change" id="pi-change"><span class="up">PI COIN</span><span style="color:var(--muted)">0,00 % 24h</span></div>
         <div class="pi-meta pi-meta-4">
           <div><span>Plus haut 24h</span><strong id="pi-high">…</strong></div>
-          <div><span>En XOF</span><strong id="pi-xof">—</strong></div>
-          <div><span>En XAF</span><strong id="pi-xaf">—</strong></div>
+          <div><span>Plus bas 24h</span><strong id="pi-low">…</strong></div>
           <div><span>Volume</span><strong id="pi-vol">—</strong></div>
+          <div><span>Paiement</span><strong>PI</strong></div>
         </div>
       </aside>
     </div>
@@ -100,9 +100,9 @@
 
   <div class="stats-strip">
     <div class="stat-cell"><span>PI COIN</span><strong id="pi-stat-price">…</strong></div>
-    <div class="stat-cell"><span>XOF / $</span><strong>≈ 600</strong></div>
-    <div class="stat-cell"><span>XAF / $</span><strong>≈ 600</strong></div>
-    <div class="stat-cell"><span>Corridors</span><strong>UEMOA · CEMAC</strong></div>
+    <div class="stat-cell"><span data-i18n="nav.wallet">Wallet</span><strong>PI COIN</strong></div>
+    <div class="stat-cell"><span data-i18n="nav.marketplace">Marketplace</span><strong>PI COIN</strong></div>
+    <div class="stat-cell"><span data-i18n="nav.academy">Academy</span><strong>PI COIN</strong></div>
   </div>
 
   <section class="container section vision-section" id="vision">
@@ -132,23 +132,10 @@
   <main class="container section" id="markets">
     <div class="section-head">
       <div>
-        <h2>Marchés</h2>
-        <p>PI, francs CFA et cryptos en direct</p>
+        <h2>Cours PI</h2>
+        <p>Prix indicatif de PI COIN en direct</p>
       </div>
       <span id="markets-live-status" class="markets-live-status">Connexion live…</span>
-    </div>
-
-    <div class="market-toolbar">
-      <div class="tabs">
-        <button type="button" class="active" data-tab="all">Tous</button>
-        <button type="button" data-tab="pi">PI COIN</button>
-        <button type="button" data-tab="cfa">XOF · XAF</button>
-        <button type="button" data-tab="gainers">Autres</button>
-      </div>
-      <div class="search-box">
-        <span aria-hidden="true">⌕</span>
-        <input id="market-search" type="search" placeholder="Rechercher PI, XOF, XAF…" autocomplete="off" />
-      </div>
     </div>
 
     <div class="markets-table-wrap">
@@ -171,7 +158,7 @@
       <div class="section-head">
         <div>
           <h2>Modules DCS</h2>
-          <p>Wallet, swap CFA, transferts, marketplace PI COIN et formation</p>
+          <p data-i18n="index.modules.sub">Wallet, marketplace et formation en PI COIN</p>
         </div>
       </div>
       <div class="modules">
@@ -180,21 +167,21 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><rect x="3" y="6" width="18" height="14" rx="2"/><path d="M3 10h18"/><circle cx="16" cy="14" r="1.25" fill="currentColor" stroke="none"/></svg>
           </span>
           <h3>DCS Wallet</h3>
-          <p>Solde PI, XOF, XAF et historique.</p>
+          <p>Solde PI COIN, dépôt et historique.</p>
         </a>
         <a class="module-link" href="swap.html">
           <span class="mod-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M7 7h11l-2.5-2.5M17 17H6l2.5 2.5"/><path d="M7 7v4M17 17v-4"/></svg>
           </span>
           <h3>DCS Swap</h3>
-          <p>Pi ↔ XOF / XAF / USDT et autres actifs.</p>
+          <p>Service actuellement indisponible.</p>
         </a>
         <a class="module-link" href="transfer.html">
           <span class="mod-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M4 12h14"/><path d="M14 7l5 5-5 5"/><circle cx="5" cy="12" r="1.5" fill="currentColor" stroke="none"/></svg>
           </span>
           <h3>DCS Transfer</h3>
-          <p>Transferts transfrontaliers UEMOA ↔ CEMAC.</p>
+          <p>Service actuellement indisponible.</p>
         </a>
         <a class="module-link" href="marketplace.html">
           <span class="mod-icon" aria-hidden="true">
@@ -263,7 +250,7 @@
         <a href="contact.html">Contact</a>
         <a href="terms.html">Conditions</a>
         <a href="privacy.html">Confidentialité</a>
-        <a href="index.html#markets">Marchés</a>
+        <a href="index.html#markets">Cours PI</a>
       </div>
     </div>
     <div class="container footer-bottom">
@@ -278,7 +265,7 @@
   <script src="js/data.js?v=cex4"></script>
   <script src="js/backend.js"></script>
   <script src="js/pi.js"></script>
-  <script src="js/i18n.js?v=hack2"></script>
-  <script src="js/app.js?v=pirow1"></script>
+  <script src="js/i18n.js?v=pionly1"></script>
+  <script src="js/app.js?v=pionly1"></script>
 </body>
 </html>

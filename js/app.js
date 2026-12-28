@@ -395,12 +395,14 @@
   function renderTicker() {
     const el = document.getElementById("ticker-track");
     if (!el || !window.DCS) return;
+    const piOnly = isEcosystemMode();
     const items = DCS.markets
+      .filter((m) => !piOnly || m.symbol === "PI")
       .map((m) => {
         if (m.symbol === "PI") {
           const cls = m.change24h >= 0 ? "up" : "down";
           const label = Number(m.price) > 0 ? fmt.piUsd(m.price) : "…";
-          return `<span class="ticker-item"><strong>${m.pair}</strong> ${label} <span class="${cls}">${fmt.change(m.change24h)}</span></span>`;
+          return `<span class="ticker-item"><strong>${piOnly ? "PI COIN" : m.pair}</strong> ${label} <span class="${cls}">${fmt.change(m.change24h)}</span></span>`;
         }
         if (m.stable) {
           const label =
@@ -414,7 +416,8 @@
       })
       .join("");
     /* Double le contenu pour un défilement infini fluide */
-    el.innerHTML = items + items;
+    const run = piOnly ? items.repeat(12) : items;
+    el.innerHTML = run + run;
   }
 
   function renderPiSpotlight() {
@@ -463,6 +466,7 @@
     if (!tbody || !window.DCS) return;
     const q = (filter || "").trim().toLowerCase();
     const visible = DCS.markets.filter((m) => {
+      if (isEcosystemMode() && m.symbol !== "PI") return false;
       if (!q) return true;
       if (q === "fiat" || q === "cfa") return !!m.fiat || m.symbol === "USDT";
       return (
@@ -504,7 +508,7 @@
         const stroke = m.stable ? "#d4af37" : up ? "#0ecb81" : "#f6465d";
         const badge = m.stable
           ? `<small>${m.name}${m.featured ? " · PI COIN DCS" : " · Stable"}</small>`
-          : `<small>${m.name} · ${m.pair}</small>`;
+          : `<small>${isEcosystemMode() && m.symbol === "PI" ? m.name : m.name + " · " + m.pair}</small>`;
         return `<tr class="${featured}" data-id="${m.id}">
           <td>
             <div class="coin-cell">
@@ -570,6 +574,7 @@
         logo: "assets/coins/pi.png"
       });
     }
+    if (isEcosystemMode()) assets = assets.filter((a) => a.symbol === "PI");
     return assets;
   }
 
@@ -697,7 +702,7 @@
         if (strong) strong.textContent = fig.amountText;
         if (val) val.textContent = fig.valueText;
       });
-      if (countEl) countEl.textContent = assets.length + " jetons";
+      if (countEl) countEl.textContent = isEcosystemMode() ? "" : assets.length + " jetons";
       if (totalEl) totalEl.textContent = hide ? "$••••" : fmt.usd(total, 2);
       return;
     }
@@ -728,7 +733,7 @@
         );
       })
       .join("");
-    if (countEl) countEl.textContent = assets.length + " jetons";
+    if (countEl) countEl.textContent = isEcosystemMode() ? "" : assets.length + " jetons";
     if (totalEl) totalEl.textContent = hide ? "$••••" : fmt.usd(total, 2);
   }
 
@@ -1362,6 +1367,8 @@
   function stripLegacyPiPeg(text) {
     return String(text || "")
       .replace(/\$?\s*314[\s\u00a0\u202f]?159/g, "")
+      .replace(/ adapté aux corridors CFA/g, "")
+      .replace(/PI \/ XOF \/ XAF/g, "PI COIN")
       .replace(/[ \t]{2,}/g, " ");
   }
 
@@ -1460,7 +1467,9 @@
   function renderArticles() {
     const el = document.getElementById("articles-list");
     if (!el || !window.DCS) return;
-    const list = DCS.articles || [];
+    const list = (DCS.articles || []).filter(
+      (a) => !isEcosystemMode() || !/XOF|XAF|CFA|UEMOA|CEMAC|Mobile Money/i.test((a.title || "") + " " + (a.body || ""))
+    );
     if (!list.length) {
       el.innerHTML = `<p style="color:var(--muted)">Aucun article pour le moment.</p>`;
       return;
@@ -4893,15 +4902,17 @@
     lockCfaParity();
     refreshPiCex();
     connectPiCexSocket();
-    refreshLiveMarketsRest();
-    connectMarketsWebSocket();
+    if (!isEcosystemMode()) {
+      refreshLiveMarketsRest();
+      connectMarketsWebSocket();
+    }
     /* Le flux Gate pousse chaque changement. L'affichage suit à la seconde. */
     if (window.__dcsMarketsTimer) clearInterval(window.__dcsMarketsTimer);
     window.__dcsMarketsTimer = setInterval(paintLiveMarkets, 1000);
     if (window.__dcsMarketsRestTimer) clearInterval(window.__dcsMarketsRestTimer);
     window.__dcsMarketsRestTimer = setInterval(() => {
       refreshPiCex();
-      if (!marketsWs || marketsWs.readyState !== 1) refreshLiveMarketsRest();
+      if (!isEcosystemMode() && (!marketsWs || marketsWs.readyState !== 1)) refreshLiveMarketsRest();
     }, 1000);
   }
 
@@ -4993,8 +5004,10 @@
     if (!from || !to || !amount || !result) return;
 
     const params = new URLSearchParams(location.search);
-    if (params.get("from")) from.value = params.get("from");
-    if (params.get("to")) to.value = params.get("to");
+    if (!isEcosystemMode()) {
+      if (params.get("from")) from.value = params.get("from");
+      if (params.get("to")) to.value = params.get("to");
+    }
 
     let lastFee = null;
     let lastOut = 0;
@@ -5271,6 +5284,12 @@
 
     function fillMethods() {
       if (!method) return;
+      if (isEcosystemMode()) {
+        method.innerHTML = '<option value="PI">PI COIN</option>';
+        if (methodHint) methodHint.textContent = "";
+        if (destInput) destInput.placeholder = "Pseudo DCS du destinataire";
+        return;
+      }
       const info = DCS.getCountryInfo && DCS.getCountryInfo(country.value);
       const list = (info && info.methods) || ["Banque locale"];
       method.innerHTML = list
@@ -5289,7 +5308,7 @@
         const m = method.value || "";
         destInput.placeholder = /banque/i.test(m)
           ? "IBAN / compte bancaire"
-          : "Numéro Mobile Money du destinataire";
+          : "Pseudo DCS du destinataire";
       }
     }
 
@@ -5300,7 +5319,7 @@
       country.innerHTML = list
         .map((c) => {
           const info = DCS.getCountryInfo && DCS.getCountryInfo(c);
-          const label = info ? c + " · " + info.zone : c;
+          const label = info && !isEcosystemMode() ? c + " · " + info.zone : c;
           return `<option value="${c}">${label}</option>`;
         })
         .join("");
@@ -5331,8 +5350,6 @@
         msg =
           "Transfert en PI COIN (" + fmt.piUsd() + ") vers " +
           dest +
-          " — convertible / payable via " +
-          ((method && method.value) || "Mobile Money") +
           ".";
       } else {
         msg =
@@ -5351,7 +5368,9 @@
         let outSym = sym;
         if (sym === "XOF" && inXaf) outSym = "XAF";
         if (sym === "XAF" && inXof) outSym = "XOF";
-        if (sym === "PI" && (inXof || inXaf)) {
+        if (isEcosystemMode()) {
+          receive.value = qty ? fmt.amount(qty) + " PI" : "";
+        } else if (sym === "PI" && (inXof || inXaf)) {
           outSym = inXof ? "XOF" : "XAF";
           const cfa = qty * DCS.PI_PRICE * (DCS.CFA_PER_USD || 600);
           receive.value = cfa
