@@ -2,7 +2,7 @@
 (function () {
   try {
     var content =
-      "width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover";
+      "width=device-width, initial-scale=1, viewport-fit=cover";
     var vp = document.querySelector('meta[name="viewport"]');
     if (!vp) {
       vp = document.createElement("meta");
