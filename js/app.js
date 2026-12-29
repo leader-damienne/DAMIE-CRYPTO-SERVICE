@@ -98,6 +98,19 @@
     }
   }
 
+  function isPublicMarketplaceListing(article) {
+    if (!isEcosystemMode()) return true;
+    if (!article) return false;
+    const blob = [article.category, article.title, article.excerpt, article.content].join(" ");
+    if (/transfer|swap|xof|xaf|\bcfa\b|uemoa|cemac|mobile money/i.test(blob)) return false;
+    if (/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i.test(blob)) return false;
+    return true;
+  }
+
+  function publicMarketplace() {
+    return (DCS.marketplace || []).filter(isPublicMarketplaceListing);
+  }
+
   function lockUnavailableForm(host) {
     if (!host) return;
     host.setAttribute("aria-disabled", "true");
@@ -2204,7 +2217,7 @@
 
   function getSellers() {
     const map = {};
-    (DCS.marketplace || []).forEach((a) => {
+    publicMarketplace().forEach((a) => {
       if (!map[a.author]) map[a.author] = 0;
       map[a.author] += 1;
     });
@@ -2215,7 +2228,7 @@
 
   function getMerchants() {
     const map = {};
-    (DCS.marketplace || []).forEach(function (a) {
+    publicMarketplace().forEach(function (a) {
       const key = a.sellerId || "name:" + (a.author || "inconnu");
       if (!map[key]) {
         map[key] = {
@@ -2714,10 +2727,10 @@
         const sid = btn.getAttribute("data-p2p-message");
         const shop = btn.getAttribute("data-p2p-shop");
         const article =
-          (DCS.marketplace || []).find(function (a) {
+          publicMarketplace().find(function (a) {
             return a.sellerId && a.sellerId === sid;
           }) ||
-          (DCS.marketplace || []).find(function (a) {
+          publicMarketplace().find(function (a) {
             return a.author === shop;
           });
         if (article) openComposeMessage(article);
@@ -2861,7 +2874,7 @@
         .join("");
     }
     const listingsEl = document.getElementById("sp-listings");
-    const mine = (DCS.marketplace || []).filter(function (a) {
+    const mine = publicMarketplace().filter(function (a) {
       if (merchant.sellerId) return a.sellerId === merchant.sellerId;
       return a.author === merchant.shopName;
     });
@@ -2940,7 +2953,7 @@
     const msgBtn = document.getElementById("sp-message");
     if (msgBtn) {
       msgBtn.addEventListener("click", function () {
-        const article = (DCS.marketplace || []).find(function (a) {
+        const article = publicMarketplace().find(function (a) {
           return a.sellerId && a.sellerId === activeSellerId;
         });
         if (article) {
@@ -2969,7 +2982,14 @@
   }
 
   function findArticle(id) {
-    return (DCS.marketplace || []).find((a) => String(a.id) === String(id));
+    const article = (DCS.marketplace || []).find((a) => String(a.id) === String(id));
+    if (!article) return undefined;
+    if (isPublicMarketplaceListing(article)) return article;
+    if (DCS.user && DCS.user.id && String(article.sellerId) === String(DCS.user.id)) return article;
+    const bought = (DCS.purchases || []).some(function (p) {
+      return String(p.articleId) === String(article.id);
+    });
+    return bought ? article : undefined;
   }
 
   function isPurchased(articleId) {
@@ -3243,7 +3263,7 @@
 
   function filteredArticles() {
     const q = (marketFilter.query || "").trim().toLowerCase();
-    return (DCS.marketplace || []).filter((a) => {
+    return publicMarketplace().filter((a) => {
       if (marketFilter.seller !== "all" && a.author !== marketFilter.seller) return false;
       if (!q) return true;
       return (
@@ -3275,7 +3295,7 @@
     const allCount = document.getElementById("seller-count-all");
     if (!list || !window.DCS) return;
     const sellers = getSellers();
-    if (allCount) allCount.textContent = String((DCS.marketplace || []).length);
+    if (allCount) allCount.textContent = String(publicMarketplace().length);
     const allChip = document.querySelector('.mkt-filter-chip[data-seller="all"]');
     if (allChip) allChip.classList.toggle("active", marketFilter.seller === "all");
     list.innerHTML =
@@ -7754,7 +7774,7 @@
         await DCS.backend.loadListings();
       }
     } catch (eList) {}
-    const listing = (DCS.marketplace || []).find(function (a) {
+    const listing = publicMarketplace().find(function (a) {
       if (!a || a.id == null || typeof a.id === "number") return false;
       if (DCS.user && DCS.user.id && String(a.sellerId) === String(DCS.user.id)) return false;
       if (isPurchased(a.id)) return false;
