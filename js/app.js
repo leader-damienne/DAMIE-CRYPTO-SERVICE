@@ -1460,6 +1460,10 @@
         }
         const course = (DCS.courses || []).find((x) => x.id === id);
         if (!course) return;
+        if (!(DCS.user && DCS.user.id && DCS.user.loggedIn)) {
+          location.href = buildSigninHref("academy.html");
+          return;
+        }
         if (
           !confirm(
             "Acheter « " +
@@ -1587,6 +1591,10 @@
         alert("Écrivez un message.");
         return;
       }
+      if (!(DCS.user && DCS.user.id && DCS.user.loggedIn)) {
+        location.href = buildSigninHref("community.html");
+        return;
+      }
       btn.disabled = true;
       const res = await DCS.backend.createPost(text);
       btn.disabled = false;
@@ -1647,7 +1655,7 @@
 
   function requireMarketLogin() {
     if (DCS.user && DCS.user.id) return true;
-    alert("Connectez-vous avec Pi pour utiliser la messagerie Marketplace.");
+    location.href = buildSigninHref("marketplace.html");
     return false;
   }
 
@@ -3146,7 +3154,7 @@
       return;
     }
     if (!(DCS.user && DCS.user.id && DCS.user.loggedIn)) {
-      alert("Connectez-vous avec Pi pour payer le panier.");
+      location.href = buildSigninHref("marketplace.html");
       return;
     }
     const payable = items.filter(function (item) {
@@ -3799,6 +3807,10 @@
   async function buyArticle(id) {
     const article = findArticle(id);
     if (!article) return;
+    if (!(DCS.user && DCS.user.id && DCS.user.loggedIn)) {
+      location.href = buildSigninHref("marketplace.html");
+      return;
+    }
     if (isPurchased(article.id)) {
       alert("Vous avez déjà acheté cet article.");
       openArticle(article.id);
@@ -3921,7 +3933,7 @@
     form.addEventListener("submit", function (e) {
       e.preventDefault();
       if (!(DCS.user && DCS.user.id)) {
-        alert("Connectez-vous avec Pi pour vous inscrire comme vendeur.");
+        location.href = buildSigninHref("marketplace.html");
         return;
       }
       const shop = (document.getElementById("sv-shop") || {}).value.trim();
@@ -4082,7 +4094,7 @@
         return;
       }
       if (!(DCS.user && DCS.user.id)) {
-        alert("Connectez-vous avec Pi pour publier.");
+        location.href = buildSigninHref("marketplace.html");
         return;
       }
       const name = document.getElementById("seller-name").value.trim() || getSellerShopName();
@@ -6537,6 +6549,11 @@
 
   /* Pages accessibles sans compte */
   const PUBLIC_PAGES = [
+    "index.html",
+    "marketplace.html",
+    "academy.html",
+    "learning.html",
+    "community.html",
     "signup.html",
     "signin.html",
     "signin-testnet.html",
@@ -6669,13 +6686,10 @@
           ? "signin-testnet.html"
           : "signin.html"
         : "signup.html";
-      document.querySelectorAll(".hero-ctas a.btn-gold, a.module-link").forEach((a) => {
-        const href = a.getAttribute("href") || "";
-        if (/wallet|swap|transfer|marketplace|parrainage|profil|academy|learning|community/i.test(href)) {
-          a.setAttribute(
-            "href",
-            buildSigninHref(normalizePage(href.split("#")[0] || "index.html"))
-          );
+      document.querySelectorAll(".hero-ctas a, a.module-link").forEach((a) => {
+        const pageHref = normalizePage((a.getAttribute("href") || "").split("#")[0]);
+        if (pageHref === "wallet.html" || pageHref === "parrainage.html" || pageHref === "profil.html") {
+          a.setAttribute("href", buildSigninHref(pageHref));
         }
       });
       document.querySelectorAll("#main-nav a").forEach((a) => {
@@ -6711,7 +6725,15 @@
       const n = normalizePage(next);
       /* Ne jamais envoyer vers l’admin A2U après Allow public */
       if (n === "admin-a2u.html") return "wallet.html";
-      if (/^[a-z0-9._-]+\.html$/i.test(n) && !isPublicPage(n)) return n;
+      if (
+        n === "signin.html" ||
+        n === "signin-testnet.html" ||
+        n === "signup.html" ||
+        n === "join.html"
+      ) {
+        return "wallet.html";
+      }
+      if (/^[a-z0-9._-]+\.html$/i.test(n)) return n;
     }
     /* Après Allow Pi → wallet sans query (sandbox = config / Pi Browser) */
     return "wallet.html";
@@ -7784,7 +7806,7 @@
     btn.textContent = "Payer";
     btn.onclick = async function () {
       if (!(DCS.user && DCS.user.id && DCS.user.loggedIn)) {
-        location.href = "signin.html";
+        location.href = buildSigninHref("index.html");
         return;
       }
       btn.disabled = true;

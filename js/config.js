@@ -9,7 +9,7 @@ window.DCS_CONFIG = {
    *   https://damie-crypto-service.netlify.app/
    * Dans Developer Portal → Production URL : une de ces URLs (idéalement appdcs.com).
    */
-  piNetBaseUrl: "https://damiecryptoservi2345.pinet.com/",
+  piNetBaseUrl: "https://dcs1016.pinet.com/",
   /* false = Mainnet natif sur appdcs.com (app kpjr).
    * Netlify / signin-testnet / Sandbox restent gérés au boot ci-dessous.
    * Override : ?piSandbox=0|1
@@ -36,7 +36,8 @@ window.DCS_CONFIG = {
       host === "test.appdcs.com" ||
       host === "testnet.appdcs.com" ||
       /^test(\.|-)/i.test(host) ||
-      /damie-crypto-service\.netlify\.app$/i.test(host);
+      /damie-crypto-service\.netlify\.app$/i.test(host) ||
+      host === "damiecryptoservi2345.pinet.com";
     var inSandbox = false;
     try {
       if (/sandbox\.minepi\.com$/i.test(host)) inSandbox = true;
@@ -80,7 +81,9 @@ window.DCS_CONFIG = {
 
     /* appdcs.com = app Mainnet kpjr → jamais sandbox SDK */
     var isMainnetHost =
-      host === "appdcs.com" || host === "www.appdcs.com";
+      host === "appdcs.com" ||
+      host === "www.appdcs.com" ||
+      host === "dcs1016.pinet.com";
     if (isMainnetHost && flag !== "1" && flag !== "true") {
       localStorage.removeItem("dcs_pi_sandbox");
       sessionStorage.removeItem("dcs_pi_sandbox");
@@ -113,4 +116,30 @@ window.DCS_CONFIG = {
       } catch (eSet) {}
     }
   } catch (e) {}
+})();
+
+/* Lien PiNet de partage : Mainnet ou Testnet selon l’entrée */
+(function () {
+  try {
+    var host = String(location.hostname || "").toLowerCase();
+    var testnet = false;
+    if (host === "dcs1016.pinet.com" || host === "appdcs.com" || host === "www.appdcs.com") {
+      testnet = false;
+    } else if (
+      host === "damiecryptoservi2345.pinet.com" ||
+      host === "test.appdcs.com" ||
+      host === "testnet.appdcs.com" ||
+      /^test(\.|-)/i.test(host) ||
+      /damie-crypto-service\.netlify\.app$/i.test(host) ||
+      window.__dcsTestnetEntry === true ||
+      localStorage.getItem("dcs_testnet_entry") === "1" ||
+      sessionStorage.getItem("dcs_testnet_entry") === "1" ||
+      window.DCS_CONFIG.piSandbox === true
+    ) {
+      testnet = true;
+    }
+    window.DCS_CONFIG.piNetBaseUrl = testnet
+      ? "https://damiecryptoservi2345.pinet.com/"
+      : "https://dcs1016.pinet.com/";
+  } catch (eNet) {}
 })();

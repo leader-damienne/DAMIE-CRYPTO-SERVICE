@@ -48,13 +48,27 @@
         host === "test.appdcs.com" ||
         host === "testnet.appdcs.com" ||
         /^test(\.|-)/i.test(host) ||
-        /damie-crypto-service\.netlify\.app$/i.test(host)
+        /damie-crypto-service\.netlify\.app$/i.test(host) ||
+        host === "damiecryptoservi2345.pinet.com"
       ) {
         localStorage.setItem("dcs_testnet_entry", "1");
         sessionStorage.setItem("dcs_testnet_entry", "1");
         localStorage.removeItem("dcs_pi_sandbox");
         sessionStorage.removeItem("dcs_pi_sandbox");
         window.__dcsTestnetEntry = true;
+        window.__dcsPiSandboxForced = false;
+        return false;
+      }
+      if (
+        host === "dcs1016.pinet.com" ||
+        host === "appdcs.com" ||
+        host === "www.appdcs.com"
+      ) {
+        localStorage.removeItem("dcs_testnet_entry");
+        sessionStorage.removeItem("dcs_testnet_entry");
+        localStorage.removeItem("dcs_pi_sandbox");
+        sessionStorage.removeItem("dcs_pi_sandbox");
+        window.__dcsTestnetEntry = false;
         window.__dcsPiSandboxForced = false;
         return false;
       }
@@ -83,7 +97,8 @@
         host === "test.appdcs.com" ||
         host === "testnet.appdcs.com" ||
         /^test(\.|-)/i.test(host) ||
-        /damie-crypto-service\.netlify\.app$/i.test(host)
+        /damie-crypto-service\.netlify\.app$/i.test(host) ||
+        host === "damiecryptoservi2345.pinet.com"
       ) {
         return true;
       }
@@ -194,6 +209,11 @@
   } catch (eRef) {}
 
   var PUBLIC = {
+    "index.html": 1,
+    "marketplace.html": 1,
+    "academy.html": 1,
+    "learning.html": 1,
+    "community.html": 1,
     "signup.html": 1,
     "signin.html": 1,
     "signin-testnet.html": 1,
